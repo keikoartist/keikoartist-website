@@ -1021,8 +1021,8 @@ def guide_xmas():
     body = f"""  <section class="wrap phero">
     <div>
       <p class="eyebrow">Christmas at KeikoArts</p>
-      <h1 class="serif">Christmas VTuber Commissions: Order by {e(fmt(order_by).rsplit(',', 1)[0])}</h1>
-      <p class="lead">Order your VTuber model, PNGTuber or emotes by {e(fmt(order_by))} and it is ready before Christmas: every commission is done within 3 weeks. Every visitor can also spin the Christmas wheel once for a free extra.</p>
+      <h1 class="serif" id="xmH1">Christmas VTuber Commissions: Order by {e(fmt(order_by).rsplit(',', 1)[0])}</h1>
+      <p class="lead" id="xmLead">Order your VTuber model, PNGTuber or emotes by {e(fmt(order_by))} and it is ready before Christmas: every commission is done within 3 weeks. Every visitor can also spin the Christmas wheel once for a free extra.</p>
       <div class="btns"><a class="btn btn-pink arrow" rel="nofollow" href="/?order=VTuber">Start a project</a><a class="btn btn-ghost" rel="nofollow" href="/?spin=1">Spin the Christmas wheel</a></div>
     </div>
     <figure>{img(GALLERY["VTuber"][0], eager=True)}</figure>
@@ -1045,7 +1045,12 @@ def guide_xmas():
     <p class="note">Prices in USD; a 13% PayPal fee is added. Your total is shown in the order form before you pay with PayPal.</p>
   </div></section>
 {guides_block("/christmas/")}
-{cta("Want your model before Christmas?", "Order by " + fmt(order_by) + ", or ask first on Discord.", "VTuber", "Start a project")}"""
+{cta("Want your model before Christmas?", "Order by " + fmt(order_by) + ", or ask first on Discord.", "VTuber", "Start a project")}
+  <script>(function(){{if(new Date()<=new Date('{order_by}T23:59:59+07:00'))return;   // after the order-by date the page must not promise Christmas delivery
+    var h=document.getElementById('xmH1'),l=document.getElementById('xmLead'),c=document.querySelector('.cta p');
+    if(h)h.textContent='Christmas VTuber Commissions';
+    if(l)l.textContent='The regular order-by date for Christmas has passed. Rush delivery (+25%) takes about half the usual time: ask on Discord first whether your model can still be ready before Christmas. Every visitor can also spin the Christmas wheel once for a free extra.';
+    if(c)c.textContent='Ask on Discord about rush delivery, or order now: every commission is done within 3 weeks.';}})();</script>"""
     faq = [
         ('Will my VTuber model be ready before Christmas?', f'Yes, if you order by {fmt(order_by)}: every commission is done within 3 weeks. After that date, ask on Discord about rush delivery (+25%).'),
         ('How does the Christmas wheel work?', f'Every visitor can spin once until {fmt(until)}. The prize comes with a code: add it in the order form and press Apply. 10% off comes off your total right away; other prizes are added to your order by hand.'),
