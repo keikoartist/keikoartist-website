@@ -172,6 +172,18 @@ NAV_ICON = {
 FOOT = [('/custom-vtuber-model/', 'Custom VTuber Model'), ('/live2d-rigging/', 'Live2D Rigging'), ('/custom-pngtuber-model/', 'Custom PNGTuber Model'), ('/custom-twitch-emotes/', 'Custom Twitch Emotes'),
         ('/vtuber-pricing/', 'VTuber Pricing'), ('/vtuber-portfolio/', 'VTuber Portfolio'), ('/vtuber-model-cost/', 'VTuber Model Cost'), ('/how-to-commission-a-vtuber-model/', 'How to Commission'), ('/live2d-vs-pngtuber/', 'Live2D vs PNGTuber'), ('/#faq', 'FAQ'), ('/#tos', 'Terms of Service'), ('/#privacy', 'Privacy')]
 
+def og_jpg(name):
+    # share preview: 1200x630 JPG (WhatsApp, LinkedIn, iMessage and some Discord clients do not show WebP previews)
+    out = os.path.join(ROOT, 'images', 'og', name + '.jpg')
+    if not os.path.exists(out):
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        with Image.open(os.path.join(ROOT, 'images', name + '.webp')) as im:
+            im = im.convert('RGB'); W, H = im.size; r = max(1200 / W, 630 / H)
+            im = im.resize((round(W * r), round(H * r)), Image.LANCZOS); W, H = im.size
+            x = (W - 1200) // 2; y = int((H - 630) * (0.25 if H > W else 0.5))   # portraits: keep the face
+            im.crop((x, y, x + 1200, y + 630)).save(out, 'JPEG', quality=82, optimize=True, progressive=True)
+    return 'images/og/' + name + '.jpg'
+
 def page(path, title, desc, h1, crumb, body, faq, og_image, order='', extra_ld=None, eyebrow='KeikoArts · VTuber art & Live2D studio'):
     # studio signature line under the intro, in Keiko's own words (same as the homepage)
     body = re.sub(r'(<p class="lead">.*?</p>)', r'\1\n      <p class="style-line">✦ Cute meets gothic, made from scratch with updates at every stage · 200+ commissions completed</p>', body, count=1, flags=re.S)
@@ -205,9 +217,9 @@ def page(path, title, desc, h1, crumb, body, faq, og_image, order='', extra_ld=N
 <meta property="og:title" content="{e(title)}">
 <meta property="og:description" content="{e(desc)}">
 <meta property="og:url" content="{url}">
-<meta property="og:image" content="{SITE}images/{og_image}.webp">
-<meta property="og:image:width" content="{w}">
-<meta property="og:image:height" content="{h}">
+<meta property="og:image" content="{SITE}{og_jpg(og_image)}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="{e(ALT.get(og_image, ''))}">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/images/keikoarts-logo.webp">
