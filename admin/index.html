@@ -642,7 +642,19 @@ async function openOrder(id){
   if(o.track_url){const pgCP=el('button','btn ghost small','🔗 Copy tracking link');pgCP.type='button';pgCP.onclick=async()=>{try{await navigator.clipboard.writeText(o.track_url);pgCP.textContent='Copied ✓';}catch(_){prompt('Tracking link',o.track_url);}};
     const pgOP=el('a','btn ghost small','Open client view');pgOP.href=o.track_url;pgOP.target='_blank';pgOP.rel='noopener';pgTL.append(pgCP,pgOP);}
   pgPR.append(pgSS,pgNT,pgNL,pgDL,pgSV,pgMSG);pgPC.append(pgPR,pgTL);
-  body.append(mc,pgPC,cc,oc);
+  // stamp card of this client (5 stamps or $1000 together = 1 free art; Keiko gives it by hand)
+  const stC=el('div','card');
+  const stDraw=sc=>{stC.innerHTML='';stC.appendChild(el('h3',null,'Stamp card'));
+    if(!sc){stC.appendChild(el('p','note-off','No email on this order, so no stamp card.'));return;}
+    stC.appendChild(el('p',null,`${sc.stamps} of ${sc.per} stamps · $${sc.amount.toFixed(2)} of $${sc.usd} on the current card`));
+    stC.appendChild(el('p',null,`Paid orders counted: ${sc.own} own, ${sc.friends} from friends · Friend code: ${sc.code||'-'}`));
+    stC.appendChild(el('p',null,`Free art earned: ${sc.earned} · given: ${sc.given}`+(sc.left>0?` · TO GIVE: ${sc.left}`:'')));
+    const row=el('div','paylinks');
+    if(sc.left>0){const b=el('button','btn small','✓ Free art given');b.type='button';b.onclick=async()=>{b.disabled=true;try{const r=await oapi({action:'stamp_given',id,step:1});stDraw(r.stamps);}catch(e){if(e.message!=='login')alert(e.message);b.disabled=false;}};row.appendChild(b);}
+    if(sc.given>0){const u=el('button','btn ghost small','Undo');u.type='button';u.onclick=async()=>{u.disabled=true;try{const r=await oapi({action:'stamp_given',id,step:-1});stDraw(r.stamps);}catch(e){if(e.message!=='login')alert(e.message);u.disabled=false;}};row.appendChild(u);}
+    stC.appendChild(row);};
+  stDraw(o.stamps||null);
+  body.append(mc,pgPC,stC,cc,oc);
   // files
   if(o.files_removed&&o.files&&o.files.length){const fc=el('div','card');fc.appendChild(el('h3',null,'Reference files'));fc.appendChild(el('p','note-off',`${o.files.length} file(s) were removed automatically 30 days after this order was finished, to save hosting space.`));body.appendChild(fc);}
   else if(o.files&&o.files.length){const fc=el('div','card');fc.appendChild(el('h3',null,`Reference files (${o.files.length})`));const g=el('div','files');fc.appendChild(g);body.appendChild(fc);
