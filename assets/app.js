@@ -171,6 +171,7 @@ function openCheckout(){
   $('#shName').textContent='Your cart';$('#shMeta').textContent=`${c.length} service${c.length>1?'s':''} · + 13% PayPal fee · 3 weeks at most`;
   $('#shThumb').style.backgroundImage=`url("${svcThumb(c[0].svc)}")`;
   $('#shIntro').textContent='One order and one invoice for everything in your cart ♡';
+  {const ks=[...new Set(c.map(x=>x.svc))];const rows=ks.flatMap(k=>((typeof DETAILS!=='undefined'&&DETAILS[k]&&DETAILS[k].includes)||[]).map(x=>`<li><b>${esc(k)}:</b> ${esc(x)}</li>`));$('#wygList').innerHTML=rows.join('');$('#wyg').hidden=!rows.length;$('#wyg').open=false;}   // what you get for every service in the cart, not the last one opened
   $('#secPkg').hidden=true;$('#secAdd').hidden=true;$('#secBudget').hidden=true;$('#useBox').hidden=true;$('#secPay').hidden=false;
   $$('input[name=Usage]').forEach(x=>x.disabled=true);$('#budget').required=false;$('#budget').value='';$('#rush').checked=false;
   if(!$('#fDetails').value.trim())$('#fDetails').value=c.filter(x=>x.details).map(x=>`[${x.svc}] ${x.details}`).join('\n\n');
