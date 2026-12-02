@@ -2128,6 +2128,7 @@ body.xmas header:not(.kc-head)::after{background:linear-gradient(90deg,#f2628f,#
       <details><summary>How do I pay?</summary><p>Choose your options, see your total and send the order form, then pay right away with the PayPal button: card or PayPal balance, in USD. For a Custom Inquiry I confirm the price with you first and then email your invoice. You can also pay 50% now and 50% when your art is ready, or in 3 payments for orders above $150.</p></details>
       <details><summary>Can I use the art commercially?</summary><p>Yes — streaming, monetized videos and social media are included. Merch / commercial rights are a $30 add-on for any service.</p></details>
       <details><summary>Who works on my model?</summary><p>Team Keiko: the art is drawn by Keiko and our illustrator Zhopio, Tomy does the Live2D rigging, Helen keeps your project on schedule and Piko answers your messages. You can see the team in "Meet Team Keiko".</p></details>
+      <details><summary>Do you have a stamp card or friend reward?</summary><p>Yes! Every fully paid order gives you 1 stamp. After your first order you also get your own friend code: every friend who orders with it (any amount) gives you a stamp too. When your card has 5 stamps, or your orders and your friends' orders reach $1,000 together, you get 1 free art. Your stamp card and code are on your order tracking page.</p></details>
       <details><summary>Do I have to credit you?</summary><p>No, credit is not required. You can use your model and art without mentioning me.</p></details>
       <details><summary>How do I get my files?</summary><p>By email, to the address you used in the order form, once the last payment is done. You also see "Delivered" on your tracking page.</p></details>
       <details><summary>What do I need to use my model?</summary><p>For a Live2D model: VTube Studio on a PC or Mac, with a webcam or an iPhone for face tracking. A PNGTuber only needs a microphone (for example PNGTuber Plus or Veadotube). Then add it to OBS or Streamlabs and go live.</p></details>
@@ -2316,6 +2317,7 @@ body.xmas header:not(.kc-head)::after{background:linear-gradient(90deg,#f2628f,#
             <div class="row"><input name="Name" id="fName" aria-label="Your name (required)" placeholder="Your name / VTuber name *" required autocomplete="name"><input type="email" name="email" id="fEmail" aria-label="Email (required)" placeholder="Email (I send your invoice here) *" required autocomplete="email" inputmode="email"></div>
             <input name="Discord" id="fDiscord" aria-label="Discord username (optional)" placeholder="Discord username (optional)" autocomplete="off" style="margin-top:12px">
             <div class="coupon"><div class="cp-row"><input name="Coupon code" id="fCoupon" maxlength="24" aria-label="Coupon or prize code (optional)" placeholder="Prize code, e.g. XMAS-AB2CD (optional)" autocomplete="off" autocapitalize="characters"><button type="button" class="btn btn-ghost" id="cpApply">Apply</button></div><small id="cpMsg">Got a code from the Christmas wheel? "10% off" codes come off your total right away; other prizes I add by hand.</small></div>
+            <div class="coupon"><input name="Friend code" id="fFriend" maxlength="16" aria-label="Friend code (optional)" placeholder="Friend code, e.g. FRIEND-AB2CD (optional)" autocomplete="off" autocapitalize="characters"><small>A friend sent you here? Their code gives them a stamp. You get your own code after ordering: 5 stamps = 1 free art.</small></div>
           </div>
 
           <div class="sec" id="secPay">
@@ -2540,6 +2542,6 @@ const SERVICES = {
 };
 /* ========================================================== */
 </script>
-<script src="assets/app.js?v=718f54a1" defer></script>
+<script src="assets/app.js?v=22462abb" defer></script>
 </body>
 </html>

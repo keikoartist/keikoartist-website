@@ -407,6 +407,11 @@ $('#cpApply').onclick=async()=>{const v=$('#fCoupon').value.trim().toUpperCase()
     else{COUPON=null;m.className='bad';m.textContent=(j&&j.message)||'This code was not found.';}}
   catch(_){m.className='bad';m.textContent='Could not check the code right now. You can still send it with your order.';}
   calc();};
+// friend code from a shared link (?friend=FRIEND-XXXXX): kept 30 days and filled into the order form
+{const q=new URLSearchParams(location.search);let fc=(q.get('friend')||'').trim().toUpperCase();
+  try{if(/^FRIEND-[A-Z2-9]{5}$/.test(fc))localStorage.setItem('ka_friend',JSON.stringify({c:fc,t:Date.now()}));else{const v=JSON.parse(localStorage.getItem('ka_friend')||'null');fc=v&&Date.now()-v.t<30*864e5?v.c:'';}}catch(_){if(!/^FRIEND-[A-Z2-9]{5}$/.test(fc))fc='';}
+  if(fc&&$('#fFriend')&&!$('#fFriend').value)$('#fFriend').value=fc;
+  if(q.has('friend')){q.delete('friend');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:'')+location.hash);}}
 $('#fCoupon').addEventListener('input',()=>{if(COUPON&&$('#fCoupon').value.trim().toUpperCase()!==COUPON.code){COUPON=null;$('#cpMsg').className='';$('#cpMsg').textContent='Press Apply to check your code.';calc();}});
 // "Email me my cart": the cart by email now + one reminder tomorrow (order-api.php cartsave)
 $('#cartMail').onclick=async()=>{
