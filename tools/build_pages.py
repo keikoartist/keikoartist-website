@@ -200,7 +200,7 @@ def page(path, title, desc, h1, crumb, body, faq, og_image, order='', extra_ld=N
 <meta name="format-detection" content="telephone=no">
 <meta name="theme-color" content="#ffffff">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="KeikoArtist">
+<meta property="og:site_name" content="KeikoArts">
 <meta property="og:locale" content="en_US">
 <meta property="og:title" content="{e(title)}">
 <meta property="og:description" content="{e(desc)}">
@@ -368,7 +368,7 @@ def custom_vtuber():
         ('How do I pay?', 'Right after you send the order form, with the PayPal button (the same link is in your email). ' + e(PAY)),
     ]
     desc = f'Commission a custom Live2D VTuber model: original character art, bust to full body, rigged for VTube Studio. Art from {money(vp["Bust · Art only"])}, art + rig from {money(vp["Bust · Art + Rig"])}.'
-    return page('custom-vtuber-model', 'Custom VTuber Model Commission | KeikoArtist', desc, 'Custom VTuber Model Commission', 'Custom VTuber Model',
+    return page('custom-vtuber-model', 'Custom VTuber Model Commission | KeikoArts', desc, 'Custom VTuber Model Commission', 'Custom VTuber Model',
                 body, faq, vtubers[0], 'VTuber', service_ld('Custom VTuber model commission', SITE + 'custom-vtuber-model/', desc, V['from']))
 
 # ---------------------------------------------------------------- 2. Live2D rigging
@@ -437,7 +437,7 @@ def rigging():
         ('How long does rigging take?', f'VTuber models take about {e(V["eta"])}, depending on the model and the queue. I confirm the timeline when I review your files.'),
     ]
     desc = f'Live2D rigging for your VTuber art: head turns, blinking, lip-sync and hair & clothing physics, delivered with a VTube Studio file. Rig only from {money(vp["Bust · Rig only"])}.'
-    return page('live2d-rigging', 'Live2D Rigging Commission for VTuber Models | KeikoArtist', desc, 'Live2D Rigging for VTuber Models', 'Live2D Rigging',
+    return page('live2d-rigging', 'Live2D Rigging Commission for VTuber Models | KeikoArts', desc, 'Live2D Rigging for VTuber Models', 'Live2D Rigging',
                 body, faq, 'live2d-rigging-showcase-poster', 'VTuber', [service_ld('Live2D rigging', SITE + 'live2d-rigging/', desc, vp["Bust · Rig only"])] + video_ld())
 
 # ---------------------------------------------------------------- 3. PNGTuber
@@ -499,7 +499,7 @@ def pngtuber():
         ('Can I use it on monetized streams?', 'Yes. Personal use, streaming, monetized content and social media are allowed. Merch / commercial rights are a $30 add-on.'),
     ]
     desc = f'A custom PNGTuber avatar with idle and talking states and blinking, delivered as transparent PNGs ready for PNGTuber Plus or Veadotube. From {money(P["from"])}.'
-    return page('custom-pngtuber-model', 'Custom PNGTuber Model Commission | KeikoArtist', desc, 'Custom PNGTuber Model', 'Custom PNGTuber Model',
+    return page('custom-pngtuber-model', 'Custom PNGTuber Model Commission | KeikoArts', desc, 'Custom PNGTuber Model', 'Custom PNGTuber Model',
                 body, faq, imgs[0], 'PNGTuber', service_ld('Custom PNGTuber model', SITE + 'custom-pngtuber-model/', desc, P['from']))
 
 # ---------------------------------------------------------------- 3b. custom Twitch emotes
@@ -565,7 +565,7 @@ def emotes():
         ('Can I use them on monetized streams?', 'Yes. Personal use, streaming, monetized content and social media are allowed. Merch / commercial rights are a $30 add-on.'),
     ]
     desc = f'Custom Twitch emotes of your character or VTuber: static {money(pk["Static emote"])} and animated {money(pk["Animated emote"])} per emote, in Twitch and Discord sizes. Sub badges available.'
-    return page('custom-twitch-emotes', 'Custom Twitch Emotes Commission | KeikoArtist', desc, 'Custom Twitch Emotes', 'Custom Twitch Emotes',
+    return page('custom-twitch-emotes', 'Custom Twitch Emotes Commission | KeikoArts', desc, 'Custom Twitch Emotes', 'Custom Twitch Emotes',
                 body, faq, hero, 'Emotes', service_ld('Custom Twitch emotes', SITE + 'custom-twitch-emotes/', desc, E['from']))
 
 # ---------------------------------------------------------------- 4. portfolio
@@ -663,7 +663,7 @@ def portfolio():
     desc = 'VTuber models, Live2D rigging, PNGTubers, chibi models, pets, emotes, banners, logos and illustrations made by KeikoArts for streamers.'
     gallery_ld = {"@context": "https://schema.org", "@type": "CollectionPage", "name": "VTuber & Live2D Art Portfolio", "url": SITE + 'vtuber-portfolio/',
                   "about": {"@type": "ProfessionalService", "name": "KeikoArts", "url": SITE}}
-    return page('vtuber-portfolio', 'VTuber Model & Live2D Art Portfolio | KeikoArtist', desc, 'VTuber & Live2D Art Portfolio', 'VTuber Portfolio',
+    return page('vtuber-portfolio', 'VTuber Model & Live2D Art Portfolio | KeikoArts', desc, 'VTuber & Live2D Art Portfolio', 'VTuber Portfolio',
                 body, faq, GALLERY['VTuber'][0], '', gallery_ld)
 
 # ---------------------------------------------------------------- 5. pricing
@@ -753,12 +753,12 @@ def pricing():
     offers_ld = {"@context": "https://schema.org", "@type": "OfferCatalog", "name": "KeikoArts VTuber commission prices", "url": SITE + 'vtuber-pricing/',
                  "itemListElement": [{"@type": "Offer", "price": str(SERVICES[n]["from"]), "priceCurrency": "USD",
                                       "itemOffered": {"@type": "Service", "name": n, "provider": {"@type": "ProfessionalService", "name": "KeikoArts", "url": SITE}}} for n in order]}
-    return page('vtuber-pricing', 'VTuber Commission Prices & Packages | KeikoArtist', desc, 'VTuber Commission Prices', 'VTuber Pricing',
+    return page('vtuber-pricing', 'VTuber Commission Prices & Packages | KeikoArts', desc, 'VTuber Commission Prices', 'VTuber Pricing',
                 body, faq, 'vtuber-debut-package-keikomi', '', offers_ld)
 
 # ---------------------------------------------------------------- 404
 def not_found():
-    out = page('404', 'Page not found | KeikoArtist', 'This page does not exist.', 'Page not found', 'Page not found',
+    out = page('404', 'Page not found | KeikoArts', 'This page does not exist.', 'Page not found', 'Page not found',
                '''  <section class="wrap phero" style="grid-template-columns:1fr">
     <div><h1 class="serif">Page not found</h1><p class="lead">This page doesn't exist (anymore). Try one of these:</p>
     <div class="btns"><a class="btn btn-pink" href="/">Home</a><a class="btn btn-ghost" href="/custom-vtuber-model/">Custom VTuber models</a><a class="btn btn-ghost" href="/vtuber-pricing/">Prices</a></div></div>
@@ -773,7 +773,9 @@ def not_found():
 GUIDES = [('/vtuber-model-cost/', 'How much does a VTuber model cost?', 'Prices by size, extras and packages'),
           ('/how-to-commission-a-vtuber-model/', 'How to commission a VTuber model', 'Step by step, from idea to stream'),
           ('/live2d-vs-pngtuber/', 'Live2D vs PNGTuber', 'Which avatar fits you and your budget'),
-          ('/how-to-become-a-vtuber/', 'How to become a VTuber', 'What you need to start, step by step')]
+          ('/how-to-become-a-vtuber/', 'How to become a VTuber', 'What you need to start, step by step'),
+          ('/vtuber-debut-checklist/', 'VTuber debut checklist', 'Everything to prepare before you go live'),
+          ('/vtube-studio-setup/', 'Set up your model in VTube Studio', 'Import, tracking and OBS in 5 steps')]
 
 def guides_block(exclude):
     cards = ''.join(f'<a href="{u}"><b>{t}</b><span>{d}</span></a>' for u, t, d in GUIDES if u != exclude)
@@ -859,7 +861,7 @@ def guide_cost():
     ]
     desc = f'Custom VTuber model prices: Live2D art + rig from {money(vp["Bust · Art + Rig"])} to {money(vp["Full body · Art + Rig"])}, art only from {money(vp["Bust · Art only"])}. Sizes, add-ons, debut packages and payment options.'
     title = 'How Much Does a Custom VTuber Model Cost?'
-    return page('vtuber-model-cost', title + ' | KeikoArtist', desc, title, 'VTuber Model Cost', body, faq,
+    return page('vtuber-model-cost', title + ' | KeikoArts', desc, title, 'VTuber Model Cost', body, faq,
                 'custom-vtuber-model-dragon', 'VTuber', article_ld('vtuber-model-cost', title, desc, 'custom-vtuber-model-dragon'),
                 eyebrow='KeikoArts · VTuber commission guides')
 
@@ -911,7 +913,7 @@ def guide_howto():
     ]
     desc = 'How to commission a custom VTuber model step by step: what to prepare, how ordering, payment and revisions work, and how long it takes until you go live.'
     title = 'How to Commission a Custom VTuber Model'
-    return page('how-to-commission-a-vtuber-model', 'How to Commission a VTuber Model (Step by Step) | KeikoArtist', desc, title, 'How to Commission', body, faq,
+    return page('how-to-commission-a-vtuber-model', 'How to Commission a VTuber Model (Step by Step) | KeikoArts', desc, title, 'How to Commission', body, faq,
                 'custom-vtuber-model-witch', 'VTuber', article_ld('how-to-commission-a-vtuber-model', title, desc, 'custom-vtuber-model-witch'),
                 eyebrow='KeikoArts · VTuber commission guides')
 
@@ -957,7 +959,7 @@ def guide_compare():
     ]
     desc = f'Live2D VTuber vs PNGTuber compared: price (from {money(vp["Bust · Art + Rig"])} vs from {money(P["from"])}), time, movement, tracking and software, and which one fits your stream.'
     title = 'Live2D vs PNGTuber: Which One Should You Get?'
-    return page('live2d-vs-pngtuber', title + ' | KeikoArtist', desc, 'Live2D vs PNGTuber', 'Live2D vs PNGTuber', body, faq,
+    return page('live2d-vs-pngtuber', title + ' | KeikoArts', desc, 'Live2D vs PNGTuber', 'Live2D vs PNGTuber', body, faq,
                 'custom-pngtuber-model-cat-mask', 'PNGTuber', article_ld('live2d-vs-pngtuber', title, desc, 'custom-pngtuber-model-cat-mask'),
                 eyebrow='KeikoArts · VTuber commission guides')
 
@@ -1004,8 +1006,113 @@ def guide_start():
     ]
     desc = f'How to become a VTuber: create a character, choose a PNGTuber (from {money(P["from"])}) or Live2D model (from {money(vp["Bust · Art + Rig"])}), set up VTube Studio and start streaming.'
     title = 'How to Become a VTuber: What You Need to Start'
-    return page('how-to-become-a-vtuber', title + ' | KeikoArtist', desc, 'How to Become a VTuber', 'How to become a VTuber', body, faq,
+    return page('how-to-become-a-vtuber', title + ' | KeikoArts', desc, 'How to Become a VTuber', 'How to become a VTuber', body, faq,
                 GALLERY["VTuber"][0], 'VTuber', article_ld('how-to-become-a-vtuber', title, desc, GALLERY["VTuber"][0]),
+                eyebrow='KeikoArts · VTuber commission guides')
+
+def _from(n): return money(SERVICES[n].get('from') or min(p[1] for p in SERVICES[n]['packages']))
+
+def guide_debut():
+    K = SERVICES['VTuber Packages']['packages']
+    body = f"""  <section class="wrap phero">
+    <div>
+      <p class="eyebrow">VTuber commission guide</p>
+      <h1 class="serif">VTuber Debut Checklist: Everything to Prepare Before You Go Live</h1>
+      <p class="lead">A good debut needs more than a model. This checklist lists every asset and setup step, with real prices, so nothing is missing on your first stream.</p>
+      <div class="btns"><a class="btn btn-pink arrow" rel="nofollow" href="/?order=VTuber%20Packages">See debut packages</a><a class="btn btn-ghost" href="/vtuber-pricing/">All prices</a></div>
+    </div>
+    <figure>{img(GALLERY["VTuber"][0], eager=True)}</figure>
+  </section>
+
+  <section class="sec"><div class="wrap">
+    <h2>Must have</h2>
+    <ul class="ticks">
+      <li><b>Your model.</b> A <a href="/custom-vtuber-model/">Live2D model</a> (art + rig: bust {money(vp["Bust · Art + Rig"])}, half body {money(vp["Half body · Art + Rig"])}, full body {money(vp["Full body · Art + Rig"])}) or a <a href="/custom-pngtuber-model/">PNGTuber</a> (from {_from("PNGTuber")}).</li>
+      <li><b>Tracking set up.</b> VTube Studio with a webcam or iPhone. See <a href="/vtube-studio-setup/">how to set up your model in VTube Studio</a>.</li>
+      <li><b>Streaming software.</b> OBS or Streamlabs, with your model, microphone and game or screen added.</li>
+      <li><b>Stream screens.</b> Starting Soon, Be Right Back and Ending screens (from {_from("Stream Overlay")}), so the first minutes look ready.</li>
+      <li><b>Profile picture and banner.</b> A PFP (from {_from("Custom PFP")}) and a channel banner (from {_from("Banner")}) so people recognise you after the stream.</li>
+    </ul>
+  </div></section>
+
+  <section class="sec"><div class="wrap">
+    <h2>Nice to have</h2>
+    <ul class="ticks">
+      <li><b>Emotes.</b> 3 to 6 emotes of your character for chat (from {_from("Emotes")} each). <a href="/custom-twitch-emotes/">Emotes</a></li>
+      <li><b>Background.</b> A scene behind your model (from {_from("Background")}).</li>
+      <li><b>Logo.</b> Your VTuber name as lettering (from {_from("VTuber Logo")}).</li>
+      <li><b>Extra expressions and toggles.</b> Blush, tears, angry face or a hand toggle make reactions fun on stream.</li>
+    </ul>
+  </div></section>
+
+  <section class="sec"><div class="wrap">
+    <h2>Timeline</h2>
+    <ol class="steps">
+      <li><b>4 to 5 weeks before:</b> order your model and assets. Every commission is done within 3 weeks.</li>
+      <li><b>1 to 2 weeks before:</b> test the model in VTube Studio and OBS, and announce the date on social media with a teaser.</li>
+      <li><b>Debut day:</b> introduce your character, show the expressions and thank your first viewers.</li>
+    </ol>
+  </div></section>
+
+  <section class="sec"><div class="wrap">
+    <h2>Debut packages</h2>
+    <p>{"; ".join(f"{e(p[0])} {money(p[1])}" for p in K)}. Model, rig and stream assets in one matching style. Prices in USD; a 13% PayPal fee is added.</p>
+  </div></section>
+{guides_block("/vtuber-debut-checklist/")}
+{cta("Planning your debut?", "Tell me your debut date in the order form, or ask first on Discord.", "VTuber Packages", "See debut packages")}"""
+    faq = [
+        ('What do I need for a VTuber debut?', 'A model (Live2D or PNGTuber), tracking software such as VTube Studio, streaming software such as OBS, and stream screens. Emotes, a background, a logo and a banner make the channel look complete.'),
+        ('When should I order my VTuber model before my debut?', 'About 4 to 5 weeks before. Every commission at KeikoArts is done within 3 weeks, which leaves time to test the model before you go live.'),
+        ('How much does a full VTuber debut cost?', 'Debut packages: ' + '; '.join(f'{p[0]} {money(p[1])}' for p in K) + '. A 13% PayPal fee is added.'),
+    ]
+    title = 'VTuber Debut Checklist: Everything to Prepare'
+    desc = 'VTuber debut checklist: model, VTube Studio, OBS, stream screens, emotes, banner and logo, with real prices and a timeline for your first stream.'
+    return page('vtuber-debut-checklist', title + ' | KeikoArts', desc, 'VTuber Debut Checklist', 'VTuber debut checklist', body, faq,
+                GALLERY["VTuber"][0], 'VTuber Packages', article_ld('vtuber-debut-checklist', title, desc, GALLERY["VTuber"][0]),
+                eyebrow='KeikoArts · VTuber commission guides')
+
+def guide_vts():
+    body = f"""  <section class="wrap phero">
+    <div>
+      <p class="eyebrow">VTuber commission guide</p>
+      <h1 class="serif">How to Set Up Your Live2D Model in VTube Studio</h1>
+      <p class="lead">Got your Live2D model files? Here is how to load the model into VTube Studio, turn on face tracking and show it on stream in OBS.</p>
+      <div class="btns"><a class="btn btn-pink arrow" rel="nofollow" href="/?order=VTuber">Get a Live2D model</a><a class="btn btn-ghost" href="/live2d-rigging/">Live2D rigging</a></div>
+    </div>
+    <figure>{img(GALLERY["VTuber"][0], eager=True)}</figure>
+  </section>
+
+  <section class="sec"><div class="wrap">
+    <h2>The 5 steps</h2>
+    <ol class="steps">
+      <li><b>Install VTube Studio.</b> It is free on Steam for Windows and Mac.</li>
+      <li><b>Import your model.</b> Open VTube Studio, click the person icon to open the model list, then choose import. Pick the folder with your model files (the .model3.json file, the .moc3 file and the texture folder). Keep these files together in one folder.</li>
+      <li><b>Turn on tracking.</b> In the settings, choose your webcam as the camera and calibrate while looking straight ahead. For smoother tracking, use an iPhone with Face ID and the VTube Studio app on the same Wi-Fi.</li>
+      <li><b>Test expressions and toggles.</b> Your hotkeys are already set in the VTube Studio file. Try each one and change the keys to ones you like.</li>
+      <li><b>Add the model to OBS.</b> In OBS, add a Game Capture source, choose VTube Studio and tick "Allow Transparency". Place the model over your game or background.</li>
+    </ol>
+    <p class="note">Every Live2D model from KeikoArts comes with a VTube Studio file, so blinking, lip-sync, physics and hotkeys work as soon as you import it.</p>
+  </div></section>
+
+  <section class="sec"><div class="wrap">
+    <h2>Common problems</h2>
+    <div class="grid">
+      <div class="box"><h3>Model does not show in the list</h3><p>The .model3.json file is missing or inside another folder. Import the folder that holds it directly.</p></div>
+      <div class="box"><h3>Black background in OBS</h3><p>Use Game Capture with "Allow Transparency" on, instead of Window Capture.</p></div>
+      <div class="box"><h3>Mouth does not move</h3><p>Pick your microphone in VTube Studio's lip-sync settings, or use the camera mouth tracking.</p></div>
+    </div>
+  </div></section>
+{guides_block("/vtube-studio-setup/")}
+{cta("Need a model that is ready for VTube Studio?", "Art + rig from " + money(vp["Bust · Art + Rig"]) + ", done within 3 weeks.", "VTuber", "Start a project")}"""
+    faq = [
+        ('How do I import a Live2D model into VTube Studio?', 'Open the model list in VTube Studio, choose import and pick the folder that holds the .model3.json file, the .moc3 file and the textures.'),
+        ('Can I use VTube Studio with only a webcam?', 'Yes. A normal webcam works. An iPhone with Face ID gives smoother tracking through the VTube Studio app.'),
+        ('How do I add my VTuber model to OBS?', 'Add a Game Capture source in OBS, choose VTube Studio and tick "Allow Transparency" so the background is see-through.'),
+    ]
+    title = 'How to Set Up Your Live2D Model in VTube Studio'
+    desc = 'Set up your Live2D VTuber model in VTube Studio: import the model files, turn on webcam or iPhone tracking, test hotkeys and add it to OBS with a transparent background.'
+    return page('vtube-studio-setup', title + ' | KeikoArts', desc, 'VTube Studio Setup', 'VTube Studio setup', body, faq,
+                GALLERY["VTuber"][0], 'VTuber', article_ld('vtube-studio-setup', title, desc, GALLERY["VTuber"][0]),
                 eyebrow='KeikoArts · VTuber commission guides')
 
 # Christmas page (only built while SEASON is on): order-by date, the spin wheel prizes, popular prices. Facts only from index.html / app.js.
@@ -1056,13 +1163,14 @@ def guide_xmas():
         ('How does the Christmas wheel work?', f'Every visitor can spin once until {fmt(until)}. The prize comes with a code: add it in the order form and press Apply. 10% off comes off your total right away; other prizes are added to your order by hand.'),
         ('Can I give a VTuber model as a gift?', 'Yes. Put the gift receiver\'s character details in the order form, or ask on Discord first if you want it to stay a surprise.'),
     ]
-    title = 'Christmas VTuber Commissions | KeikoArtist'
+    title = 'Christmas VTuber Commissions | KeikoArts'
     desc = f'Christmas VTuber commissions: order by {fmt(order_by)} to get your Live2D model, PNGTuber or emotes before Christmas, and spin the wheel for a free extra.'
     return page('christmas', title, desc, 'Christmas VTuber Commissions', 'Christmas', body, faq, GALLERY["VTuber"][0], 'VTuber', eyebrow='KeikoArts · Christmas')
 
 PAGES = {'custom-vtuber-model': custom_vtuber, 'live2d-rigging': rigging, 'custom-pngtuber-model': pngtuber, 'custom-twitch-emotes': emotes,
          'vtuber-portfolio': portfolio, 'vtuber-pricing': pricing,
-         'vtuber-model-cost': guide_cost, 'how-to-commission-a-vtuber-model': guide_howto, 'live2d-vs-pngtuber': guide_compare, 'how-to-become-a-vtuber': guide_start}
+         'vtuber-model-cost': guide_cost, 'how-to-commission-a-vtuber-model': guide_howto, 'live2d-vs-pngtuber': guide_compare, 'how-to-become-a-vtuber': guide_start,
+         'vtuber-debut-checklist': guide_debut, 'vtube-studio-setup': guide_vts}
 if XMAS_ON: PAGES['christmas'] = guide_xmas
 for slug_, fn in PAGES.items():
     os.makedirs(os.path.join(ROOT, slug_), exist_ok=True)
@@ -1118,6 +1226,8 @@ llms = f"""# KeikoArts (keikoartist.com)
 - [How to commission a VTuber model]({SITE}how-to-commission-a-vtuber-model/)
 - [Live2D vs PNGTuber]({SITE}live2d-vs-pngtuber/)
 - [How to become a VTuber]({SITE}how-to-become-a-vtuber/)
+- [VTuber debut checklist]({SITE}vtuber-debut-checklist/)
+- [Set up your model in VTube Studio]({SITE}vtube-studio-setup/)
 """
 open(os.path.join(ROOT, 'llms.txt'), 'w', encoding='utf-8').write(llms)
 # prices for the chat's automatic reply (chat-api.php reads this; same data as the order form)

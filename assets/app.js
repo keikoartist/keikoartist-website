@@ -548,7 +548,7 @@ https://discord.gg/FbgWxMPjf
       const copy=(!j.dry_run&&!j.notified)?buildCopy(j.id,j.pay_url||'',j.date,j.files?j.files+' file(s) uploaded: see admin → Orders':''):null;
       if(copy&&j.pdf_url)copy['Invoice PDF (send to client)']=j.pdf_url;
       if(copy&&j.emailed)delete copy._autoresponse;
-      const lastInv={id:j.id,due:j.due,plan:j.plan,payUrl:j.pay_url||'',rows,emailed:!!j.emailed,warn,key:j.key||'',track:j.dry_run?'':(j.track_url||'')};
+      const lastInv={id:j.id,due:j.due,plan:j.plan,payUrl:j.pay_url||'',rows,emailed:!!j.emailed,warn,key:j.key||'',track:j.dry_run?'':(j.track_url||''),friend:j.dry_run?'':(j.friend_code||'')};
       if(copy){$('#sendBtn').textContent='Almost done…';await Promise.race([sendCopy(copy),new Promise(z=>setTimeout(z,9000))]);}   // the email to Keiko goes out before the page can be closed
       done(lastInv);
       return;}
@@ -1126,7 +1126,9 @@ function showThanks(last){
   try{if(last&&last.id)sessionStorage.setItem('ka_ty',last.id);}catch(_){}
   const ty=$('#tyModal');
   Object.entries(TY0).forEach(([k,v])=>$('#'+k).textContent=v);
-  ['#tyRef','#tySummary','#tyPay','#tyInv','#invActions','#tyTrack'].forEach(q=>$(q).hidden=true);
+  ['#tyRef','#tySummary','#tyPay','#tyInv','#invActions','#tyTrack','#tyFriend'].forEach(q=>$(q).hidden=true);
+  if(last&&/^FRIEND-[A-Z2-9]{5}$/.test(last.friend||'')){const fl='https://keikoartist.com/?friend='+last.friend;$('#tyFrCode').textContent=last.friend;$('#tyFriend').hidden=false;
+    $('#tyFrCopy').textContent='Copy link';$('#tyFrCopy').onclick=async()=>{try{if(navigator.share&&matchMedia('(max-width:760px)').matches){await navigator.share({title:'KeikoArts',text:'VTuber models & art by KeikoArts',url:fl});return;}await navigator.clipboard.writeText(fl);$('#tyFrCopy').textContent='Copied ✓';}catch(_){prompt('Your friend link',fl);}};}
   if(last&&last.track&&/^https:\/\/keikoartist\.com\/order-api\.php\?a=track/.test(last.track)||last&&last.track&&/^http:\/\/(localhost|127\.0\.0\.1)/.test(last.track)){$('#tyTrack').href=last.track;$('#tyTrack').hidden=false;}
   if(last&&last.inv){$('#invActions').hidden=false;$('#invCopy').hidden=!last.payUrl;$('#invCopy').textContent='🔗 Copy payment link';
     $('#invCopy').onclick=async()=>{try{await navigator.clipboard.writeText(last.payUrl);$('#invCopy').textContent='Copied ✓';}catch(_){prompt('Your payment link',last.payUrl);}};
