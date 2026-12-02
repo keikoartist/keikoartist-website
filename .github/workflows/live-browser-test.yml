@@ -52,6 +52,17 @@ jobs:
         run: |
           python3 -c "import playwright" 2>/dev/null || pip install -q --break-system-packages playwright==1.48.0 || pip install -q playwright==1.48.0
           python3 -c "import playwright; print('playwright ok')"
+      - name: Site reachable (waits up to 15 min if the hosting is briefly down)
+        id: reach
+        timeout-minutes: 17
+        run: |
+          for i in $(seq 1 15); do
+            c=$(curl -s -o /dev/null -w "%{http_code}" -m 40 "https://keikoartist.com/?dryrun=1" || true)
+            [ "$c" = 200 ] && { echo "site ok (try $i)"; exit 0; }
+            echo "try $i: HTTP $c, waiting 60 s"; sleep 60
+          done
+          echo "::error::keikoartist.com could not be reached for 15 minutes: the hosting (Rumahweb) was down or very slow, not a website bug"
+          echo "unreachable" > /tmp/unreachable; exit 1
       - name: Order flows on keikoartist.com
         run: |
           cat > t.py <<'PY'
@@ -152,5 +163,5 @@ jobs:
             if [ -n "$open" ]; then gh issue close "$open" -R "$R" -c "✅ Fixed: the daily check passed again."; fi
           elif [ -z "$open" ]; then
             gh label create site-check -R "$R" --color F2628F --description "Daily website order check" 2>/dev/null || true
-            gh issue create -R "$R" --label site-check --title "⚠️ keikoartist.com: the daily order check failed" --body "@keikoartist the automatic daily check found a problem with ordering on keikoartist.com (result: $RESULT). Please tell Claude about it. Details: $RUN_URL"
+            gh issue create -R "$R" --label site-check --title "⚠️ keikoartist.com: the daily order check failed" --body "@keikoartist the automatic daily check found a problem on keikoartist.com (result: $RESULT). If the log says \"could not be reached\", the hosting was down for a while (not a website bug); otherwise please tell Claude. Details: $RUN_URL"
           fi
