@@ -1675,6 +1675,7 @@ body.xmas header:not(.kc-head)::after{background:linear-gradient(90deg,#f2628f,#
   #addCartBtn{width:44px;height:44px;padding:0!important;justify-content:center;flex:none}#addCartBtn .ic{margin:0}
   #orderModal .mnav{gap:8px}.mtot{flex:1;text-align:center}.mtot small{font-size:10.5px}.mtot b{font-size:18px!important;text-overflow:clip}.mtot small{white-space:nowrap}}
 @media (max-width:380px){.so-l{display:none}.mtot small{font-size:9.5px!important}}
+@media (max-width:480px){.mtot small{white-space:normal!important;text-overflow:clip!important;overflow:visible!important;line-height:1.15}}   /* 'Total (incl. fee)' wraps instead of being cut off */
 @media (max-width:360px){.mtot b{font-size:15.5px!important}#orderModal .mnav{gap:6px!important}#orderModal .mnav{padding-left:12px!important;padding-right:12px!important}#sendBtn{padding-left:12px!important;padding-right:12px!important}}
 .rv-ctr{min-width:64px;text-align:center;font:600 14px Poppins,sans-serif;color:var(--muted)}
 
@@ -2316,8 +2317,8 @@ body.xmas header:not(.kc-head)::after{background:linear-gradient(90deg,#f2628f,#
             <h4>Your info</h4>
             <div class="row"><input name="Name" id="fName" aria-label="Your name (required)" placeholder="Your name / VTuber name *" required autocomplete="name"><input type="email" name="email" id="fEmail" aria-label="Email (required)" placeholder="Email (I send your invoice here) *" required autocomplete="email" inputmode="email"></div>
             <input name="Discord" id="fDiscord" aria-label="Discord username (optional)" placeholder="Discord username (optional)" autocomplete="off" style="margin-top:12px">
-            <div class="coupon"><div class="cp-row"><input name="Coupon code" id="fCoupon" maxlength="24" aria-label="Coupon or prize code (optional)" placeholder="Prize code, e.g. XMAS-AB2CD (optional)" autocomplete="off" autocapitalize="characters"><button type="button" class="btn btn-ghost" id="cpApply">Apply</button></div><small id="cpMsg">Got a code from the Christmas wheel? "10% off" codes come off your total right away; other prizes I add by hand.</small></div>
-            <div class="coupon"><input name="Friend code" id="fFriend" maxlength="16" aria-label="Friend code (optional)" placeholder="Friend code, e.g. FRIEND-AB2CD (optional)" autocomplete="off" autocapitalize="characters"><small>A friend sent you here? Their code gives them a stamp. You get your own code after ordering: 5 stamps = 1 free art.</small></div>
+            <div class="coupon"><div class="cp-row"><input name="Coupon code" id="fCoupon" maxlength="24" aria-label="Coupon or prize code (optional)" placeholder="Prize code (optional)" autocomplete="off" autocapitalize="characters"><button type="button" class="btn btn-ghost" id="cpApply">Apply</button></div><small id="cpMsg">Got a code from the Christmas wheel? "10% off" codes come off your total right away; other prizes I add by hand.</small></div>
+            <div class="coupon"><input name="Friend code" id="fFriend" maxlength="16" aria-label="Friend code (optional)" placeholder="Friend code (optional)" autocomplete="off" autocapitalize="characters"><small>A friend sent you here? Their code gives them a stamp. You get your own code after ordering: 5 stamps = 1 free art.</small></div>
           </div>
 
           <div class="sec" id="secPay">
