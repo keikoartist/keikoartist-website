@@ -633,7 +633,12 @@ def portfolio():
             parts = capt.split(' · ')
             sub = f'<span class="wtag soft">{e(parts[1])}</span>' if len(parts) > 1 else ''
             sizes = "(max-width:560px) 94vw, 560px" if wide else "(max-width:560px) 94vw, (max-width:900px) 46vw, 380px"
-            cards.append(f'<article class="wcard{" wide" if wide else ""}" data-cat="{cid}"><a class="wimg" href="/images/{n}.webp">{img(n, thumb=True, sizes=sizes)}</a>'
+            if os.path.exists(os.path.join(ROOT, 'images', n + '.mp4')):   # animated work as a small looping video (the animated WebP is 4x bigger)
+                media = (f'<div class="wimg"><video class="autoloop" src="/images/{n}.mp4" poster="/images/{n}-poster.webp" muted loop playsinline preload="none" width="{w}" height="{h}" aria-label="{e(ALT.get(n, capt))}"></video></div>'
+                         '<script>(function(){var v=document.currentScript.previousElementSibling.querySelector("video");if(!("IntersectionObserver"in window)||matchMedia("(prefers-reduced-motion: reduce)").matches)return;new IntersectionObserver(function(es){es.forEach(function(x){if(x.isIntersecting)v.play().catch(function(){});else v.pause();})},{rootMargin:"200px"}).observe(v);})();</script>')
+            else:
+                media = f'<a class="wimg" href="/images/{n}.webp">{img(n, thumb=True, sizes=sizes)}</a>'
+            cards.append(f'<article class="wcard{" wide" if wide else ""}" data-cat="{cid}">{media}'
                          f'<div class="wbody"><div class="wtags"><span class="wtag">{e(short[cid])}</span>{sub}</div><h3>{e(parts[0])}</h3><a class="wgo" rel="nofollow" href="{go}">Order similar →</a></div></article>')
         counts.append((cid, title, n_here))
     total = sum(c for _, _, c in counts)
