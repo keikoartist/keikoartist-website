@@ -1384,12 +1384,12 @@ def guide_xmas():
     if(l)l.textContent='The regular order-by date for Christmas has passed. Rush delivery (+25%) takes about half the usual time: ask on Discord first whether your model can still be ready before Christmas. Every visitor can also spin the Christmas wheel once for a free extra.';
     if(c)c.textContent='Ask on Discord about rush delivery, or order now: every commission is done within 3 weeks.';}})();</script>"""
     faq = [
-        ('Will my VTuber model be ready before Christmas?', f'Yes, if you order by {fmt(order_by)}: every commission is done within 3 weeks. After that date, ask on Discord about rush delivery (+25%).'),
+        ('Will my VTuber model be ready before Christmas?', f'Every commission is done within 3 weeks, so orders placed by {fmt(order_by)} are ready before Christmas. After that date, ask on Discord about rush delivery (+25%).'),
         ('How does the Christmas wheel work?', f'Every visitor can spin once until {fmt(until)}. The prize comes with a code: add it in the order form and press Apply. 10% off comes off your total right away; other prizes are added to your order by hand.'),
         ('Can I give a VTuber model as a gift?', 'Yes. Put the gift receiver\'s character details in the order form, or ask on Discord first if you want it to stay a surprise.'),
     ]
     title = 'Christmas VTuber Commissions | KeikoArts'
-    desc = f'Christmas VTuber commissions: order by {fmt(order_by)} to get your Live2D model, PNGTuber or emotes before Christmas, and spin the wheel for a free extra.'
+    desc = 'Christmas VTuber commissions at KeikoArts: Live2D models, PNGTubers and emotes, each done within 3 weeks (rush delivery on request), plus a Christmas wheel with a free extra.'   # no date here: search snippets stay long after the order-by date
     return page('christmas', title, desc, 'Christmas VTuber Commissions', 'Christmas', body, faq, GALLERY["VTuber"][0], 'VTuber', eyebrow='KeikoArts · Christmas')
 
 PAGES = {'custom-vtuber-model': custom_vtuber, 'live2d-rigging': rigging, 'custom-pngtuber-model': pngtuber, 'custom-twitch-emotes': emotes,
