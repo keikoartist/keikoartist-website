@@ -633,13 +633,13 @@ if (($_GET['a'] ?? '') === 'cartremind') {   // run every 15 minutes by chat-rem
 }
 
 /* =================== automatic posts in Keiko's OWN Discord server (announcements channel) =================== */
-// Every 2 days at about 19:00 WIB (called by chat-reminders.yml every 15 min; the time and gap checks make extra calls do nothing).
+// Every 2 days in the evening (first check between 19:00 and 22:59 WIB; called by chat-reminders.yml and by visits via stats-api.php; the time and gap checks make extra calls do nothing).
 // Facts only from prices.json (prices, slots, Christmas dates); links use ?ref=discord so the daily stats show the visits.
 function promo_post(bool $force): array {
   $s = settings(); $hook = (string)($s['promo_webhook'] ?? '');
   if (!preg_match(HOOK_RE, $hook)) return ['posted' => false, 'why' => 'no promo webhook'];
   $now = time(); $h = (int)(new DateTime('now', new DateTimeZone('Asia/Jakarta')))->format('G');
-  if (!$force && ($h !== 19 || $now - (int)($s['promo_last'] ?? 0) < 44 * 3600)) return ['posted' => false, 'why' => 'not time yet'];
+  if (!$force && ($h < 19 || $h > 22 || $now - (int)($s['promo_last'] ?? 0) < 44 * 3600)) return ['posted' => false, 'why' => 'not time yet'];
   $P = json_decode((string)@file_get_contents(__DIR__ . '/prices.json'), true) ?: [];
   $st = $P['_status'] ?? []; if (isset($st['open']) && !$st['open']) return ['posted' => false, 'why' => 'commissions closed'];
   $g = function ($k, $n) use ($P) { foreach ($P[$k]['packages'] ?? [] as $p) if ($p[0] === $n) return (float)$p[1]; return 0.0; };

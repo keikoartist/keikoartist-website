@@ -90,4 +90,22 @@ if (trim((string)@file_get_contents($mark)) !== $yday && is_file("$sd/$yday.json
     curl_exec($ch); curl_close($ch);
   }
 }
+
+// Backup for the scheduled GitHub job (GitHub often runs "every 15 minutes" only once a day):
+// at most every 10 minutes a visit also runs the chat reminders, the cart reminder and the Discord promo check,
+// AFTER the answer has been sent, so the visitor never waits. Each endpoint keeps its own time and gap rules.
+$tick = "$sd/tick.txt";
+if (time() - (int)@filemtime($tick) >= 600 && function_exists('curl_init') && (function_exists('litespeed_finish_request') || function_exists('fastcgi_finish_request'))) {
+  @touch($tick);
+  http_response_code(204); header('Content-Length: 0');
+  function_exists('litespeed_finish_request') ? litespeed_finish_request() : fastcgi_finish_request();
+  ignore_user_abort(true); @set_time_limit(120);
+  foreach (['chat-api.php?remind=1' => '{}', 'order-api.php?a=cartremind' => null, 'order-api.php?a=promo' => null] as $u => $body) {
+    $ch = curl_init('https://keikoartist.com/' . $u);
+    $o = [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_USERAGENT => 'KeikoArts-tick', CURLOPT_HTTPHEADER => ['Origin: https://keikoartist.com', 'Content-Type: application/json']];
+    if ($body !== null) { $o[CURLOPT_POST] = true; $o[CURLOPT_POSTFIELDS] = $body; }
+    curl_setopt_array($ch, $o); curl_exec($ch); curl_close($ch);
+  }
+  exit;
+}
 done();
