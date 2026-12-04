@@ -414,7 +414,7 @@ $('#cpApply').onclick=async()=>{const v=$('#fCoupon').value.trim().toUpperCase()
   calc();};
 // friend code from a shared link (?friend=FRIEND-XXXXX): kept 30 days and filled into the order form
 {const q=new URLSearchParams(location.search);let fc=(q.get('friend')||'').trim().toUpperCase();
-  try{if(/^FRIEND-[A-Z2-9]{5}$/.test(fc))localStorage.setItem('ka_friend',JSON.stringify({c:fc,t:Date.now()}));else{const v=JSON.parse(localStorage.getItem('ka_friend')||'null');fc=v&&Date.now()-v.t<30*864e5?v.c:'';}}catch(_){if(!/^FRIEND-[A-Z2-9]{5}$/.test(fc))fc='';}
+  try{if(/^FRIEND-[A-Z0-9]{2,14}$/.test(fc))localStorage.setItem('ka_friend',JSON.stringify({c:fc,t:Date.now()}));else{const v=JSON.parse(localStorage.getItem('ka_friend')||'null');fc=v&&Date.now()-v.t<30*864e5?v.c:'';}}catch(_){if(!/^FRIEND-[A-Z0-9]{2,14}$/.test(fc))fc='';}
   if(fc&&$('#fFriend')&&!$('#fFriend').value)$('#fFriend').value=fc;
   if(q.has('friend')){q.delete('friend');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:'')+location.hash);}}
 $('#fCoupon').addEventListener('input',()=>{if(COUPON&&$('#fCoupon').value.trim().toUpperCase()!==COUPON.code){COUPON=null;$('#cpMsg').className='';$('#cpMsg').textContent='Press Apply to check your code.';calc();}});
@@ -506,7 +506,7 @@ form.addEventListener('submit',async e=>{
   // email copy through FormSubmit (used when the hosting can't send email, and as the backup path)
   const buildCopy=(id,payUrl,dateStr,filesNote)=>{
     $('#fReq').value=id;
-    $('#fSubject').value=$('#fSubject').value.replace(/ \[(INV|REQ)-[\w-]+\]$/,'')+' ['+id+']';
+    $('#fSubject').value=$('#fSubject').value.replace(/ \[[A-Z0-9]{2,12}-[\w-]+\]$/,'')+' ['+id+']';
     $('#fDue').value=cmOn?`${money2(due)} — full payment incl. 13% PayPal fee (invoice PDF: Discord / admin)`
       :due?money2(due)+' — '+planLabel(plan)+' (invoice PDF: Discord / admin)':'-';
     const lineTxt=lines.map(([l,a])=>`${l}: ${a?money2(a):'Free'}`).join('\n');
@@ -572,7 +572,7 @@ https://discord.gg/FbgWxMPjf
     saveInvoice(Object.assign({},lastInv,{warn:''}));
     done(lastInv);
     return;}
-  restore();$('#fSubject').value=$('#fSubject').value.replace(/ \[(INV|REQ)-[\w-]+\]$/,'');
+  restore();$('#fSubject').value=$('#fSubject').value.replace(/ \[[A-Z0-9]{2,12}-[\w-]+\]$/,'');
   errHtml(`Sorry, your order couldn't be sent right now. Please check your internet and try again in a minute, or <a href="https://discord.gg/FbgWxMPjf" target="_blank" rel="noopener" style="color:inherit;font-weight:600;text-decoration:underline">message me on Discord</a> ♡`);
 });
 
@@ -1152,7 +1152,7 @@ function showThanks(last){
   const ty=$('#tyModal');
   Object.entries(TY0).forEach(([k,v])=>$('#'+k).textContent=v);
   ['#tyRef','#tySummary','#tyPay','#tyInv','#invActions','#tyTrack','#tyFriend'].forEach(q=>$(q).hidden=true);
-  if(last&&/^FRIEND-[A-Z2-9]{5}$/.test(last.friend||'')){const fl='https://keikoartist.com/?friend='+last.friend;$('#tyFrCode').textContent=last.friend;$('#tyFriend').hidden=false;
+  if(last&&/^FRIEND-[A-Z0-9]{2,14}$/.test(last.friend||'')){const fl='https://keikoartist.com/?friend='+last.friend;$('#tyFrCode').textContent=last.friend;$('#tyFriend').hidden=false;
     $('#tyFrCopy').textContent='Copy link';$('#tyFrCopy').onclick=async()=>{try{if(navigator.share&&matchMedia('(max-width:760px)').matches){await navigator.share({title:'KeikoArts',text:'VTuber models & art by KeikoArts',url:fl});return;}await navigator.clipboard.writeText(fl);$('#tyFrCopy').textContent='Copied ✓';}catch(_){prompt('Your friend link',fl);}};}
   if(last&&last.track&&/^https:\/\/keikoartist\.com\/order-api\.php\?a=track/.test(last.track)||last&&last.track&&/^http:\/\/(localhost|127\.0\.0\.1)/.test(last.track)){$('#tyTrack').href=last.track;$('#tyTrack').hidden=false;}
   if(last&&last.inv){$('#invActions').hidden=false;$('#invCopy').hidden=!last.payUrl;$('#invCopy').textContent='🔗 Copy payment link';

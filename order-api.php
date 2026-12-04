@@ -31,6 +31,7 @@ const MAIL_ATTACH_MAX = 15 * 1024 * 1024;              // bigger uploads stay in
 const DISCORD_USER   = 'https://discord.gg/FbgWxMPjf';   // Keiko's Discord server invite
 const STATUSES       = ['new', 'paid', 'in_progress', 'done', 'cancelled'];
 const NEWYEAR_FROM   = '2026-12-25'; const NEWYEAR_UNTIL = '2027-01-31'; const NEWYEAR_LINE = 'New Year bonus: free stream background';   // same dates as SEASON.newYear in index.html
+const ORDER_ID_RE    = '/^[A-Z0-9]{2,12}-\d{4}-\d{4}$/';   // NAME-MMDD-NNNN (client's first name, owner 4 Dec 2026); older orders: REQ-/INV-
 const STAGES         = ['Sketch', 'Lineart', 'Coloring', 'Rigging', 'Final files'];   // progress the client sees on the tracking page
 
 function jout(int $code, array $data = []): void {
@@ -246,14 +247,36 @@ function coupon_lookup(string $code): array {
    Keiko gives the free art by hand; prices and PayPal do not change. */
 const STAMPS_PER_CARD = 5;
 const STAMP_CARD_USD  = 1000;
+/* client's first name for codes: "Jessica Ritchie" → JESSICA (letters/digits only, 2–12); '' when unusable */
+function name_slug(string $name): string {
+  $w = preg_split('/\s+/', trim(no_links($name)))[0] ?? '';
+  $a = function_exists('iconv') ? (string)@iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $w) : $w;
+  $s = substr(strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $a)), 0, 12);
+  return strlen($s) >= 2 ? $s : '';
+}
 function stamp_db(): PDO {
   $d = db(); $d->exec('CREATE TABLE IF NOT EXISTS stamp_codes(email TEXT PRIMARY KEY, code TEXT UNIQUE, created INTEGER, given INTEGER DEFAULT 0, notified INTEGER DEFAULT 0)');
+  static $mig = false;
+  if (!$mig) { $mig = true; $cols = array_column($d->query('PRAGMA table_info(stamp_codes)')->fetchAll(), 'name');
+    if (!in_array('alias', $cols, true)) $d->exec("ALTER TABLE stamp_codes ADD COLUMN alias TEXT DEFAULT ''");
+    if (!in_array('named', $cols, true)) $d->exec('ALTER TABLE stamp_codes ADD COLUMN named INTEGER DEFAULT 0'); }
   return $d;
 }
-function stamp_code(string $email): string {   // the client's own friend code, made once per email
+function name_code(PDO $d, string $slug): string {   // FRIEND-JESSICA, FRIEND-JESSICA2, … (free in both columns)
+  $q = $d->prepare('SELECT 1 FROM stamp_codes WHERE code = ? OR alias = ?');
+  for ($i = 1; $i < 100; $i++) { $c = 'FRIEND-' . $slug . ($i > 1 ? $i : ''); $q->execute([$c, $c]); if (!$q->fetchColumn()) return $c; }
+  return '';
+}
+function stamp_code(string $email): string {   // the client's own friend code, made once per email: FRIEND-<first name> (owner, 4 Dec 2026)
   $e = strtolower(trim($email)); if (!filter_var($e, FILTER_VALIDATE_EMAIL)) return '';
-  $d = stamp_db(); $st = $d->prepare('SELECT code FROM stamp_codes WHERE email = ?'); $st->execute([$e]); $c = (string)($st->fetchColumn() ?: '');
+  $d = stamp_db(); $st = $d->prepare('SELECT code, named FROM stamp_codes WHERE email = ?'); $st->execute([$e]); $row = $st->fetch() ?: null; $c = $row ? (string)$row['code'] : '';
+  $nq = db()->prepare('SELECT name FROM orders WHERE lower(email) = ? ORDER BY created DESC LIMIT 1'); $nq->execute([$e]); $slug = name_slug((string)($nq->fetchColumn() ?: ''));
+  if ($c !== '' && (int)$row['named'] === 0 && $slug !== '') {   // older random code (FRIEND-WATB9): switch to the name, the old code keeps working as alias
+    $nc = name_code($d, $slug);
+    if ($nc !== '') { try { $d->prepare('UPDATE stamp_codes SET alias = code, code = ?, named = 1 WHERE email = ?')->execute([$nc, $e]); return $nc; } catch (Throwable $x) {} }
+  }
   if ($c !== '') return $c;
+  if ($slug !== '' && ($nc = name_code($d, $slug)) !== '') { try { $d->prepare('INSERT INTO stamp_codes(email, code, created, named) VALUES(?,?,?,1)')->execute([$e, $nc, time()]); return $nc; } catch (Throwable $x) { $st->execute([$e]); $got = (string)($st->fetchColumn() ?: ''); if ($got !== '') return $got; } }
   $abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   for ($i = 0; $i < 8; $i++) {
     $c = 'FRIEND-'; for ($j = 0; $j < 5; $j++) $c .= $abc[random_int(0, 31)];
@@ -263,8 +286,8 @@ function stamp_code(string $email): string {   // the client's own friend code, 
   return '';
 }
 function stamp_owner(string $code): string {
-  $code = strtoupper(trim($code)); if (!preg_match('/^FRIEND-[A-Z2-9]{5}$/', $code)) return '';
-  $st = stamp_db()->prepare('SELECT email FROM stamp_codes WHERE code = ?'); $st->execute([$code]); return (string)($st->fetchColumn() ?: '');
+  $code = strtoupper(trim($code)); if (!preg_match('/^FRIEND-[A-Z0-9]{2,14}$/', $code)) return '';
+  $st = stamp_db()->prepare('SELECT email FROM stamp_codes WHERE code = ? OR alias = ?'); $st->execute([$code, $code]); return (string)($st->fetchColumn() ?: '');
 }
 function stamp_card(string $email): array {
   $e = strtolower(trim($email)); $out = ['code' => '', 'stamps' => 0, 'amount' => 0.0, 'earned' => 0, 'given' => 0, 'notified' => 0, 'left' => 0, 'own' => 0, 'friends' => 0];
@@ -414,7 +437,7 @@ function require_admin(array $cfg, array $in): void {
   if ((int)$m[1] < time() || !hash_equals(hash_hmac('sha256', $m[1], admin_key($cfg)), $m[2])) fail(401, 'login required');
 }
 function order_row(string $id): array {
-  if (!preg_match('/^(INV|REQ)-\d{4}-\d{4}$/', $id)) fail(400, 'bad id');
+  if (!preg_match(ORDER_ID_RE, $id)) fail(400, 'bad id');
   $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch();
   if (!$o) fail(404, 'not found');
   return $o;
@@ -444,7 +467,7 @@ if (($_GET['a'] ?? '') === 'pdf') {
   rate_limit('pdf:' . client_ip(), 60, 3600);
   $nf = function () { http_response_code(404); page('Invoice not found', '<h1>Invoice not found</h1><p>Please check the link, or email me.</p>'); };
   $id = (string)($_GET['id'] ?? ''); $k = (string)($_GET['k'] ?? '');
-  if (!preg_match('/^(INV|REQ)-\d{4}-\d{4}$/', $id) || !preg_match('/^[a-f0-9]{16}$/', $k)) $nf();
+  if (!preg_match(ORDER_ID_RE, $id) || !preg_match('/^[a-f0-9]{16}$/', $k)) $nf();
   $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch();
   if (!$o || !hash_equals((string)$o['view_key'], $k)) $nf();
   $t = null;
@@ -464,7 +487,7 @@ if (($_GET['a'] ?? '') === 'pay') {
   rate_limit('pay:' . client_ip(), 60, 3600);
   $nf = function () { http_response_code(404); page('Invoice not found', '<h1>Invoice not found</h1><p>Please check the link, or email me.</p>'); };
   $id = (string)($_GET['id'] ?? ''); $k = (string)($_GET['k'] ?? '');
-  if (!preg_match('/^(INV|REQ)-\d{4}-\d{4}$/', $id) || !preg_match('/^[a-f0-9]{16}$/', $k)) $nf();
+  if (!preg_match(ORDER_ID_RE, $id) || !preg_match('/^[a-f0-9]{16}$/', $k)) $nf();
   $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch();
   if (!$o || !hash_equals((string)$o['view_key'], $k)) $nf();
   $t = null;
@@ -566,7 +589,7 @@ if (($_GET['a'] ?? '') === 'ipn') {
 if (($_GET['a'] ?? '') === 'status') {
   rate_limit('status:' . client_ip(), 120, 3600);
   $id = (string)($_POST['id'] ?? ''); $key = (string)($_POST['key'] ?? '');
-  if (!preg_match('/^(INV|REQ)-\d{4}-\d{4}$/', $id) || !preg_match('/^[a-f0-9]{16}$/', $key)) fail(400, 'bad request');
+  if (!preg_match(ORDER_ID_RE, $id) || !preg_match('/^[a-f0-9]{16}$/', $key)) fail(400, 'bad request');
   $st = db()->prepare('SELECT status, paid, due, total, view_key FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch();
   if (!$o || !hash_equals((string)$o['view_key'], $key)) fail(404, 'not found');
   jout(200, ['status' => $o['status'], 'paid' => (float)$o['paid'], 'due' => (float)$o['due'], 'total' => (float)$o['total']]);
@@ -724,7 +747,7 @@ if (($_GET['a'] ?? '') === 'review' && $_SERVER['REQUEST_METHOD'] === 'POST') {
   rate_limit('review:' . client_ip(), 20, 3600);
   $id = (string)($_POST['id'] ?? ''); $k = (string)($_POST['k'] ?? '');
   $nf = function () { http_response_code(404); page('Order not found', '<h1>Order not found</h1><p>Please use the link in your email.</p>', true); };
-  if (!preg_match('/^(INV|REQ)-\d{4}-\d{4}$/', $id) || !preg_match('/^[a-f0-9]{16}$/', $k)) $nf();
+  if (!preg_match(ORDER_ID_RE, $id) || !preg_match('/^[a-f0-9]{16}$/', $k)) $nf();
   $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch();
   if (!$o || !hash_equals((string)$o['view_key'], $k)) $nf();
   $back = 'order-api.php?a=track&id=' . rawurlencode($id) . '&k=' . $k;
@@ -750,7 +773,7 @@ if (($_GET['a'] ?? '') === 'track') {
   rate_limit('track:' . client_ip(), 120, 3600);
   $nf = function () { http_response_code(404); page('Order not found', '<h1>Order not found</h1><p>Please check the link in your email.</p>', true); };
   $id = (string)($_GET['id'] ?? ''); $k = (string)($_GET['k'] ?? '');
-  if (!preg_match('/^(INV|REQ)-\d{4}-\d{4}$/', $id) || !preg_match('/^[a-f0-9]{16}$/', $k)) $nf();
+  if (!preg_match(ORDER_ID_RE, $id) || !preg_match('/^[a-f0-9]{16}$/', $k)) $nf();
   $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch();
   if (!$o || !hash_equals((string)$o['view_key'], $k)) $nf();
   if ($o['status'] === 'cancelled') page('Order cancelled', '<h1>This order was cancelled</h1><p class="muted">Order ' . h($id) . '</p><p>Questions? Message me on Discord or reply to my email.</p>', true);
@@ -864,7 +887,7 @@ if (($_GET['a'] ?? '') === 'submit') {
   }
 
   $db = db();
-  $prefix = $kind === 'custom' ? 'INV-' : 'REQ-';
+  $slug = name_slug($name); $prefix = $slug !== '' ? $slug . '-' : ($kind === 'custom' ? 'INV-' : 'REQ-');   // order ID starts with the client's first name
   do { $id = $prefix . date('md') . '-' . random_int(1000, 9999); $st = $db->prepare('SELECT 1 FROM orders WHERE id = ?'); $st->execute([$id]); } while ($st->fetchColumn());
 
   // reference files
