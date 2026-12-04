@@ -1027,7 +1027,14 @@ const slotTxt=k=>{if(typeof SLOTS==='undefined'||!SLOTS.open||!SLOTS.per||!(k in
     else{t=`<b>Live2D VTuber model, full body</b> ${vp('Full body · Art + Rig')}: art + rig with full-body movement. Add VBridger or extra toggles in the order form.`;o='VTuber';}
     $('#fqRes').innerHTML=t+`<br><a href="#order" data-order="${esc(o)}" class="btn btn-pink">Order this</a>`;$('#fqRes').hidden=false;});
   if(location.protocol.startsWith('http')&&!/[?&]dryrun=1/.test(location.search))fetch('order-api.php?a=queue').then(r=>r.json()).then(j=>{if(!j||!j.ok||!(j.working>0))return;
-    const w=$('#workNow');w.innerHTML=`<i aria-hidden="true"></i>Working on ${j.working} commission${j.working>1?'s':''} now`;w.hidden=false;}).catch(()=>{});
+    const w=$('#workNow');w.innerHTML=`<i aria-hidden="true"></i>Working on ${j.working} commission${j.working>1?'s':''} now · <u>see queue</u>`;w.hidden=false;
+    // public work queue (anonymous: service + stage), opened from the pill
+    w.onclick=()=>{const d=$('#queueDlg');if(!d)return;const its=j.items||[];
+      $('#qdCols').innerHTML=(j.stages||[]).map(sg=>{const l=its.filter(x=>x.stage===sg);
+        return `<div class="qd-col"><h4>${esc(sg)}<span>${l.length}</span></h4>${l.length?l.map(x=>`<div class="qd-it"><b>${esc(x.svc)}</b>${x.pkg?`<small>${esc(x.pkg)}</small><br>`:''}<small>Ordered ${esc(x.since)}</small></div>`).join(''):'<p class="qd-empty">—</p>'}</div>`;}).join('');
+      $('#qdFoot').innerHTML=(j.done30>0?`${j.done30} commission${j.done30>1?'s':''} delivered in the last 30 days. `:'')+`Every order is done within 3 weeks. <a href="#order" data-order style="color:var(--pink);font-weight:600">Get your spot in the queue</a>`;
+      const a=$('#qdFoot a');if(a)a.addEventListener('click',()=>d.close());
+      if(d.showModal)d.showModal();else d.setAttribute('open','');};}).catch(()=>{});
 })();
 // "Chat with us" in the phone menu opens the chat
 document.addEventListener('click',e=>{const a=e.target.closest('.menu-chat');if(!a)return;e.preventDefault();$('#menu').classList.remove('open');const b=$('#kcBubble');if(b)b.click();});

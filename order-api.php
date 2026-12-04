@@ -741,7 +741,16 @@ if (($_GET['a'] ?? '') === 'queue') {
   header('Cache-Control: public, max-age=600');
   rate_limit('queue:' . client_ip(), 120, 3600);
   $n = (int)db()->query("SELECT COUNT(*) FROM orders WHERE status IN ('paid', 'in_progress')")->fetchColumn();
-  jout(200, ['working' => $n]);
+  // public work queue (like a VGen queue board): service + stage only, never names, emails or prices
+  $items = [];
+  foreach (db()->query("SELECT kind, service, package, stage, created FROM orders WHERE status IN ('paid', 'in_progress') ORDER BY created LIMIT 40")->fetchAll() as $r) {
+    $svc = $r['kind'] === 'custom' ? 'Custom commission' : mb_substr(trim((string)$r['service']), 0, 40);
+    $pkg = $r['kind'] === 'custom' ? '' : trim(preg_replace('/\s*\(.*$/u', '', (string)$r['package']) ?? '');
+    $sg = in_array((string)$r['stage'], STAGES, true) ? (string)$r['stage'] : 'Starting soon';
+    $items[] = ['svc' => $svc, 'pkg' => mb_strimwidth($pkg, 0, 40, '…'), 'stage' => $sg, 'since' => date('M j', (int)$r['created'])];
+  }
+  $done = (int)db()->query("SELECT COUNT(*) FROM orders WHERE status = 'done' AND updated > " . (time() - 30 * 86400))->fetchColumn();
+  jout(200, ['working' => $n, 'items' => $items, 'stages' => array_merge(['Starting soon'], STAGES), 'done30' => $done]);
 }
 
 /* =================== verified reviews (owner, 4 Dec 2026) ===================

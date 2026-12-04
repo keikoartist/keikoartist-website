@@ -187,7 +187,7 @@ def og_jpg(name):
 
 def page(path, title, desc, h1, crumb, body, faq, og_image, order='', extra_ld=None, eyebrow='KeikoArts · VTuber art & Live2D studio'):
     # studio signature line under the intro, in Keiko's own words (same as the homepage)
-    body = re.sub(r'(<p class="lead">.*?</p>)', r'\1\n      <p class="style-line">✦ Cute meets gothic, made from scratch with updates at every stage · 200+ commissions completed</p>', body, count=1, flags=re.S)
+    body = re.sub(r'(<p class="lead">.*?</p>)', r'\1\n      <p class="style-line">✦ Cute meets gothic, drawn by hand (no AI) with updates at every stage · 200+ commissions completed</p>', body, count=1, flags=re.S)
     url = SITE + path.strip('/') + '/'
     nav = ''.join(f'<a href="{u}"{" aria-current=" + chr(34) + "page" + chr(34) if u == "/" + path + "/" else ""}>{NAV_ICON.get(u, "")}<span>{t}</span></a>' for u, t in NAV)
     order_url = '/?order=' + order.replace(' ', '%20') if order else '/?order'
@@ -1445,7 +1445,7 @@ open(os.path.join(ROOT, 'sitemap.xml'), 'w', encoding='utf-8').write(sm)
 def _pk(n): return '; '.join(f'{p[0]} {money(p[1])}' + (' each' if SERVICES[n].get('qty') else '') for p in SERVICES[n]['packages'])
 llms = f"""# KeikoArts (keikoartist.com)
 
-> KeikoArts is Keiko's VTuber art and Live2D studio: original anime VTuber models drawn from scratch and rigged in Live2D, ready for VTube Studio, plus PNGTubers, emotes, banners, logos and stream assets. Style: cute meets gothic. 200+ commissions completed. Prices in USD; a 13% PayPal fee is added on every invoice. Every commission is done within 3 weeks.
+> KeikoArts is Keiko's VTuber art and Live2D studio: original anime VTuber models drawn by hand from scratch (no AI) and rigged in Live2D, ready for VTube Studio, plus PNGTubers, emotes, banners, logos and stream assets. Style: cute meets gothic. 200+ commissions completed. Prices in USD; a 13% PayPal fee is added on every invoice. Every commission is done within 3 weeks.
 
 ## How to order
 - Order form with live total: {SITE}?order=VTuber (all services: {SITE}#services)

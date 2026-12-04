@@ -1710,7 +1710,8 @@ body.xmas header:not(.kc-head)::after{background:linear-gradient(90deg,#f2628f,#
 
 /* buyer helpers: start small, which package, work in progress, installments */
 .work-now{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#6b3a8f;background:#f4ecff;border-radius:999px;padding:5px 12px}
-.work-now i{width:7px;height:7px;border-radius:50%;background:#9b6bd1;box-shadow:0 0 0 3px rgba(155,107,209,.2)}.work-now[hidden]{display:none}
+.work-now i{width:7px;height:7px;border-radius:50%;background:#9b6bd1;box-shadow:0 0 0 3px rgba(155,107,209,.2)}.work-now[hidden]{display:none}button.work-now{border:0;font-family:inherit;cursor:pointer}.work-now u{text-decoration:underline;text-underline-offset:2px;font-weight:500}button.work-now:hover{background:#ebdcff}
+#queueDlg{margin:auto;inset:0;position:fixed;border:0;border-radius:var(--card-r,18px);padding:0;width:min(760px,calc(100vw - 32px));max-height:min(86vh,720px);box-shadow:0 24px 60px rgba(60,20,50,.25);color:var(--ink,#4a2a3a)}#queueDlg::backdrop{background:rgba(40,15,35,.45)}.qd-in{padding:22px 22px 18px;overflow:auto;max-height:inherit;box-sizing:border-box}.qd-in h3{margin:0 0 4px;font-size:24px}.qd-sub{margin:0 0 16px;color:var(--muted,#8a6a7a);font-size:14px}.qd-x{position:absolute;top:10px;right:10px;width:38px;height:38px;border-radius:50%;border:1px solid #f3dde6;background:#fff;font-size:18px;cursor:pointer;color:inherit}.qd-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.qd-col{background:#fff7fa;border:1px solid #f6e1ea;border-radius:12px;padding:10px;min-width:0}.qd-col h4{margin:0 0 8px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:#6b3a8f;display:flex;justify-content:space-between}.qd-col h4 span{color:var(--muted,#8a6a7a);font-weight:500}.qd-it{background:#fff;border:1px solid #f3dde6;border-radius:10px;padding:8px 10px;margin-bottom:6px;font-size:14px}.qd-it b{display:block;font-weight:600}.qd-it small{color:var(--muted,#8a6a7a);font-size:13px}.qd-empty{font-size:13px;color:#c2a3b2;margin:2px 0 4px}.qd-foot{margin:14px 0 0;font-size:14px;color:var(--muted,#8a6a7a)}@media(max-width:640px){.qd-cols{grid-template-columns:1fr 1fr}}@media(max-width:340px){.qd-cols{grid-template-columns:1fr}}@media(max-width:640px){.qd-in{padding:18px 14px 14px}.qd-in h3{font-size:21px;padding-right:40px}.qd-col{padding:8px}.qd-it{padding:7px 8px}}
 .buy-help{display:grid;grid-template-columns:1fr 1.3fr;gap:16px;margin:22px 0 6px}
 .bh-card{border:1px solid var(--line);border-radius:var(--card-r,18px);background:#fff;padding:18px 20px;box-shadow:var(--card-sh,none)}
 .bh-card h3{font-size:18px;margin:0 0 4px}.bh-card>p{font-size:14px;color:var(--muted);margin:0 0 12px}
@@ -1819,7 +1820,7 @@ body.xmas header:not(.kc-head)::after{background:linear-gradient(90deg,#f2628f,#
       <a class="hero-rv" href="#reviews" aria-label="Rated 4.96 out of 5 from 26 client reviews, 200+ commissions completed. Read the reviews"><span class="hero-rv-st" aria-hidden="true">★★★★★</span><b>4.96</b><span>26 client reviews<i class="hero-rv-x"> · 200+ commissions</i></span></a>
       <a class="hero-dc" href="https://discord.gg/FbgWxMPjf" target="_blank" rel="noopener"><span class="hd-ic"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M20.32 4.37A19.8 19.8 0 0 0 15.4 2.85a13.7 13.7 0 0 0-.63 1.29 18.4 18.4 0 0 0-5.5 0 13 13 0 0 0-.64-1.29 19.7 19.7 0 0 0-4.92 1.52C.6 9.05-.24 13.6.18 18.1a19.9 19.9 0 0 0 6.03 3.05c.49-.66.92-1.36 1.29-2.1a12.9 12.9 0 0 1-2.03-.97l.5-.39a14.2 14.2 0 0 0 12.06 0l.5.39c-.65.38-1.33.71-2.04.98.37.73.8 1.43 1.29 2.09a19.8 19.8 0 0 0 6.04-3.05c.5-5.22-.84-9.73-3.5-13.73ZM8.02 15.33c-1.18 0-2.15-1.08-2.15-2.42 0-1.33.95-2.42 2.15-2.42 1.2 0 2.17 1.1 2.15 2.42 0 1.34-.95 2.42-2.15 2.42Zm7.96 0c-1.18 0-2.15-1.08-2.15-2.42 0-1.33.95-2.42 2.15-2.42 1.2 0 2.17 1.1 2.15 2.42 0 1.34-.94 2.42-2.15 2.42Z"/></svg></span><span class="hd-tx"><b>Join the KeikoArts Discord</b><small>Open slots, WIP previews and chat with me directly</small></span><span class="hd-go">Join server</span></a>
       <div class="perks">
-        <div><span><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4Z"/><path d="M14 7l3 3"/></svg></span>Custom Design</div>
+        <div><span><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4Z"/><path d="M14 7l3 3"/></svg></span>Hand-drawn, no AI</div>
         <div><span><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></span>Live2D Rigging</div>
         <div><span><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span>Stream Assets</div>
         <div><span><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg></span>Friendly Support</div>
@@ -1868,7 +1869,7 @@ body.xmas header:not(.kc-head)::after{background:linear-gradient(90deg,#f2628f,#
 <section id="services">
   <div class="wrap">
     <div class="sec-head">
-      <h2 class="serif">Our Services</h2><span class="start-pill" id="startPill" hidden></span><span class="work-now" id="workNow" hidden></span>
+      <h2 class="serif">Our Services</h2><span class="start-pill" id="startPill" hidden></span><button type="button" class="work-now" id="workNow" hidden aria-haspopup="dialog"></button>
       <p class="svc-guide"><b>VTuber</b> moves with your face · <b>VTuber Packages</b> model + emotes and stream assets · <b>PNGTuber</b> image-based, simpler and cheaper · <b>Chibi VTuber</b> a cute small version</p>
       <label class="svc-search"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         <input type="search" id="svcSearch" placeholder="Search services… e.g. emotes, logo, rig" aria-label="Search services" autocomplete="off"></label>
@@ -2140,6 +2141,7 @@ body.xmas header:not(.kc-head)::after{background:linear-gradient(90deg,#f2628f,#
       <details><summary>How long does a commission take?</summary><p>VTuber models take 2–3 weeks (3 weeks at most), depending on complexity and the queue. Smaller pieces like PFPs, emotes and banners take about 3–7 days. The order form shows your ready-by date.</p></details>
       <details><summary>How do I pay?</summary><p>Choose your options, see your total and send the order form, then pay right away with the PayPal button: card or PayPal balance, in USD. For a Custom Inquiry I confirm the price with you first and then email your invoice. You can also pay 50% now and 50% when your art is ready, or in 3 payments for orders above $150.</p></details>
       <details><summary>Can I use the art commercially?</summary><p>Yes — streaming, monetized videos and social media are included. Merch / commercial rights are a $30 add-on for any service.</p></details>
+      <details><summary>Do you use AI?</summary><p>No. Every sketch, line and colour is drawn by hand by our artists, and every model is rigged by hand in Live2D. No AI image generators, ever, and your art is never used to train AI.</p></details>
       <details><summary>Who works on my model?</summary><p>Team Keiko: the art is drawn by Keiko and our illustrator Zhopio, Tomy does the Live2D rigging, Helen keeps your project on schedule and Piko answers your messages. You can see the team in "Meet Team Keiko".</p></details>
       <details><summary>Do you have a stamp card or friend reward?</summary><p>Yes! Every fully paid order gives you 1 stamp. After your first order you also get your own friend code: every friend who orders with it (any amount) gives you a stamp too. When your card has 5 stamps, or your orders and your friends' orders reach $1,000 together, you get 1 free art. Your stamp card and code are on your order tracking page.</p></details>
       <details><summary>Do I have to credit you?</summary><p>No, credit is not required. You can use your model and art without mentioning me.</p></details>
@@ -2185,6 +2187,7 @@ body.xmas header:not(.kc-head)::after{background:linear-gradient(90deg,#f2628f,#
     </div>
   </div>
 </section>
+<dialog id="queueDlg" aria-labelledby="qdT"><div class="qd-in"><button type="button" class="qd-x" aria-label="Close" onclick="this.closest('dialog').close()">✕</button><h3 class="serif" id="qdT">Work queue</h3><p class="qd-sub">What the studio is working on right now. Anonymous: only the service and the stage are shown. Updated live from our order board.</p><div class="qd-cols" id="qdCols"></div><p class="qd-foot" id="qdFoot"></p></div></dialog>
 </main>
 
 <a href="#order" data-order class="btn btn-pink fab-order"><svg class="ic" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z" fill="none" stroke="currentColor" stroke-width="2"/></svg> Order now</a>
@@ -2349,7 +2352,7 @@ body.xmas header:not(.kc-head)::after{background:linear-gradient(90deg,#f2628f,#
             <p id="invNote">Instant order: pay with PayPal right after sending to secure your slot. Full refund if I can't take your order.</p>
             <p class="inv-fx" id="invFx" hidden></p>
             <ul class="inv-inc"><li><b>Revisions included:</b> unlimited at the sketch stage, 2 minor revisions after coloring</li><li><b>Safe payment:</b> PayPal checkout (card or PayPal balance), I never see your card details</li><li><b>Refunds:</b> full refund before work starts (<a href="#tos" data-close>Terms</a>)</li><li><b>Track it:</b> you get a link to follow every stage of your order</li></ul>
-            <p class="inv-trust"><span aria-hidden="true">★★★★★</span> 4.96 from 26 reviews · 200+ commissions · shared on X by VTubers like @Taffikatt, @kairumiVT and @ShenyKumoVT</p>
+            <p class="inv-trust"><span aria-hidden="true">★★★★★</span> 4.96 from 26 reviews · 200+ commissions · drawn by hand, no AI · shared on X by VTubers like @Taffikatt, @kairumiVT and @ShenyKumoVT</p>
           </div>
           <label class="check" id="agreeRow"><input type="checkbox" id="agree"><span>I have read and agree to the <a href="#tos" data-close style="color:var(--pink-text);font-weight:600">Terms of Service and Privacy</a>.</span></label>
         </div>
@@ -2558,6 +2561,6 @@ const SERVICES = {
 };
 /* ========================================================== */
 </script>
-<script src="assets/app.js?v=5a0be661" defer></script>
+<script src="assets/app.js?v=45f0d0ae" defer></script>
 </body>
 </html>
