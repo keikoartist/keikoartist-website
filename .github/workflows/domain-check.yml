@@ -1,0 +1,13 @@
+name: Domain expiry check (manual)
+# Shows when keikoartist.com expires and at which registrar (public RDAP data). Never fails.
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  rdap:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: RDAP
+        run: |
+          curl -s -m 30 https://rdap.verisign.com/com/v1/domain/keikoartist.com > d.json || true
+          jq -r '"Status: " + (.status|join(", ")), (.events[]|"\(.eventAction): \(.eventDate)"), (.entities[]|select(.roles|index("registrar"))|"Registrar: " + (.vcardArray[1][]|select(.[0]=="fn")|.[3]))' d.json || cat d.json
