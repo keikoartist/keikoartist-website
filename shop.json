@@ -1,87 +1,96 @@
 {
- "_note": "VTuber assets shop (owner, 4 Dec 2026). Prices in USD, set by the owner. The paid files (zips) are NOT in git: Keiko uploads them in admin \u2192 Settings \u2192 Shop files (stored in keikoarts-data/shop/<id>.zip).",
+ "_note": "Free VTuber assets (owner, 4 Dec 2026: free downloads, no checkout). Zips in downloads/assets/<id>.zip. Set a price > 0 only if the owner wants paid checkout again (needs the zip uploaded in admin, see CLAUDE.md).",
  "currency": "USD",
  "items": [
   {
    "id": "chef-hat",
    "name": "Chef Hat",
-   "price": 0.9,
+   "price": 0,
    "type": "VTube Studio item",
    "physics": false,
    "img": "images/shop/chef-hat.webp",
-   "thumb": "images/shop/t/chef-hat.webp"
+   "thumb": "images/shop/t/chef-hat.webp",
+   "file": "downloads/assets/chef-hat.zip"
   },
   {
    "id": "cowboy-hat",
    "name": "Cowboy Hat",
-   "price": 0.9,
+   "price": 0,
    "type": "VTube Studio item",
    "physics": false,
    "img": "images/shop/cowboy-hat.webp",
-   "thumb": "images/shop/t/cowboy-hat.webp"
+   "thumb": "images/shop/t/cowboy-hat.webp",
+   "file": "downloads/assets/cowboy-hat.zip"
   },
   {
    "id": "pirate-hat",
    "name": "Pirate Hat",
-   "price": 0.9,
+   "price": 0,
    "type": "VTube Studio item",
    "physics": false,
    "img": "images/shop/pirate-hat.webp",
-   "thumb": "images/shop/t/pirate-hat.webp"
+   "thumb": "images/shop/t/pirate-hat.webp",
+   "file": "downloads/assets/pirate-hat.zip"
   },
   {
    "id": "polka-dot-bandana",
    "name": "Polka Dot Bandana",
-   "price": 0.9,
+   "price": 0,
    "type": "VTube Studio item",
    "physics": true,
    "img": "images/shop/polka-dot-bandana.webp",
-   "thumb": "images/shop/t/polka-dot-bandana.webp"
+   "thumb": "images/shop/t/polka-dot-bandana.webp",
+   "file": "downloads/assets/polka-dot-bandana.zip"
   },
   {
    "id": "heart-frame",
    "name": "Heart Frame",
-   "price": 0.9,
+   "price": 0,
    "type": "VTube Studio item",
    "physics": true,
    "img": "images/shop/heart-frame.webp",
-   "thumb": "images/shop/t/heart-frame.webp"
+   "thumb": "images/shop/t/heart-frame.webp",
+   "file": "downloads/assets/heart-frame.zip"
   },
   {
    "id": "cat-mouth-mask",
    "name": "Cat Mouth Mask",
-   "price": 0.9,
+   "price": 0,
    "type": "VTube Studio item",
    "physics": true,
    "img": "images/shop/cat-mouth-mask.webp",
-   "thumb": "images/shop/t/cat-mouth-mask.webp"
+   "thumb": "images/shop/t/cat-mouth-mask.webp",
+   "file": "downloads/assets/cat-mouth-mask.zip"
   },
   {
    "id": "headphones",
    "name": "Headphones",
-   "price": 0.9,
+   "price": 0,
    "type": "VTube Studio item",
    "physics": true,
    "img": "images/shop/headphones.webp",
-   "thumb": "images/shop/t/headphones.webp"
+   "thumb": "images/shop/t/headphones.webp",
+   "file": "downloads/assets/headphones.zip"
   },
   {
    "id": "leather-collar-tie",
    "name": "Leather Collar Tie",
-   "price": 0.9,
+   "price": 0,
    "type": "VTube Studio item",
    "physics": true,
    "img": "images/shop/leather-collar-tie.webp",
-   "thumb": "images/shop/t/leather-collar-tie.webp"
+   "thumb": "images/shop/t/leather-collar-tie.webp",
+   "file": "downloads/assets/leather-collar-tie.zip"
   },
   {
    "id": "utility-belt",
    "name": "Utility Belt",
-   "price": 0.9,
+   "price": 0,
    "type": "VTube Studio item",
    "physics": true,
    "img": "images/shop/utility-belt.webp",
-   "thumb": "images/shop/t/utility-belt.webp"
+   "thumb": "images/shop/t/utility-belt.webp",
+   "file": "downloads/assets/utility-belt.zip"
   }
  ]
 }

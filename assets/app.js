@@ -1040,7 +1040,7 @@ const slotTxt=k=>{if(typeof SLOTS==='undefined'||!SLOTS.open||!SLOTS.per||!(k in
       const a=$('#qdFoot a');if(a)a.addEventListener('click',()=>d.close());
       if(d.showModal)d.showModal();else d.setAttribute('open','');};}).catch(()=>{});
 })();
-// "How to order (1 min)" video in a pop-up (made from a screen recording of the real order form in test mode)
+// "How to order (30 sec)" video in a pop-up (made from a screen recording of the real order form in test mode)
 document.addEventListener('click',e=>{const b=e.target.closest('[data-how]');if(!b)return;e.preventDefault();const d=$('#howDlg'),v=$('#howVid');if(!d)return;
   if(d.showModal)d.showModal();else d.setAttribute('open','');try{v.currentTime=0;const pr=v.play();if(pr&&pr.catch)pr.catch(()=>{});}catch(_){}
   if(!d.dataset.w){d.dataset.w=1;d.addEventListener('close',()=>{try{v.pause();}catch(_){}});d.addEventListener('click',ev=>{if(ev.target===d)d.close();});}});
@@ -1059,27 +1059,19 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-notify]');
     try{if(window.kaStat)kaStat('notify');}catch(_){}
   }catch(err){m.textContent=err.message||'Connection problem, please try again.';}
   bt.disabled=false;});})();
-// VTuber assets shop (shop.json + order-api.php a=shop / a=shopbuy): pick items, pay with PayPal, download link by email
-(function(){const g=$('#shopGrid');if(!g)return;const dry=/[?&]dryrun=1/.test(location.search);let items=[],av={};const sel=new Set();
-  const usd=n=>'$'+n.toFixed(2);
-  const tot=()=>items.filter(x=>sel.has(x.id)).reduce((a,x)=>a+x.price,0);
-  const bar=()=>{const n=sel.size;$('#shopBar').hidden=!n;$('#shopSum').textContent=`${n} item${n>1?'s':''} · ${usd(tot())}`;};
-  const draw=()=>{g.innerHTML=items.map(x=>{const ok=av[x.id]!==false;return `<div class="sh-it"><img src="${esc(x.thumb)}" alt="${esc(x.name)}, VTube Studio item by KeikoArts" width="600" height="450" loading="lazy"><div class="sh-b"><span><b>${esc(x.name)}</b><small>${ok?usd(x.price):'Coming soon'}</small></span><button type="button" class="sh-add" data-sid="${esc(x.id)}" aria-pressed="${sel.has(x.id)}"${ok?'':' disabled'}>${sel.has(x.id)?'Added ✓':'Add'}</button></div></div>`;}).join('');bar();};
-  g.addEventListener('click',e=>{const b=e.target.closest('.sh-add');if(!b||b.disabled)return;const id=b.dataset.sid;sel.has(id)?sel.delete(id):sel.add(id);draw();});
-  Promise.all([fetch('shop.json').then(r=>r.json()),fetch('order-api.php?a=shop').then(r=>r.ok?r.json():{}).catch(()=>({}))]).then(([j,a])=>{items=(j.items||[]).filter(x=>x.price>0);av=(a&&a.avail)||{};
-    if(!items.length||(a&&a.avail&&!items.some(x=>av[x.id]))){$('#shop').hidden=true;return;}draw();}).catch(()=>{$('#shop').hidden=true;});
-  $('#shopGo').addEventListener('click',()=>{const d=$('#shopDlg');const ch=items.filter(x=>sel.has(x.id));
-    $('#spList').innerHTML=ch.map(x=>`<li><span>${esc(x.name)}</span><span>${usd(x.price)}</span></li>`).join('')+`<li class="sp-tot"><span>Total (USD)</span><span>${usd(tot())}</span></li>`;
-    $('#spMsg').textContent='';$('#spForm').hidden=false;if(d.showModal)d.showModal();else d.setAttribute('open','');setTimeout(()=>{try{$('#spEmail').focus();}catch(_){}},60);});
-  $('#spForm').addEventListener('submit',async e=>{e.preventDefault();const em=$('#spEmail').value.trim(),m=$('#spMsg'),bt=$('#spGo');
-    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){m.textContent='Please check your email address.';return;}
-    bt.disabled=true;m.textContent='Opening PayPal…';
-    try{const r=await fetch('order-api.php?a=shopbuy',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:[...sel],email:em,name:$('#spName').value.trim(),_dryrun:dry?1:0})});const j=await r.json();
-      if(!r.ok||j.error)throw new Error(j.error||'Please try again.');
-      try{if(window.kaStat)kaStat('shop');}catch(_){}
-      if(j.dry_run){m.textContent=`Test mode: total ${usd(j.total)}, nothing saved.`;bt.disabled=false;return;}
-      location.href=j.pay_url;
-    }catch(err){m.textContent=err.message||'Connection problem, please try again.';bt.disabled=false;}});
+// Free VTuber assets (shop.json, zips in downloads/assets/; owner 4 Dec 2026: free, no checkout)
+(function(){const g=$('#shopGrid');if(!g)return;
+  fetch('shop.json').then(r=>r.json()).then(j=>{const items=(j.items||[]).filter(x=>x.file);if(!items.length){$('#shop').hidden=true;return;}
+    g.innerHTML=items.map(x=>`<div class="sh-it"><img src="${esc(x.thumb)}" alt="${esc(x.name)}, free VTube Studio item by KeikoArts" width="600" height="450" loading="lazy"><div class="sh-b"><span><b>${esc(x.name)}</b><small>Free</small></span><a class="sh-add" href="${esc(x.file)}" download="${esc(x.name)} - KeikoArts.zip" data-name="${esc(x.name)}">Download</a></div></div>`).join('');
+  }).catch(()=>{$('#shop').hidden=true;});
+  // download needs a Discord join first (owner, 4 Dec 2026): Download stays disabled until "Join" is clicked (remembered in ka_dc)
+  let joined=false;try{joined=localStorage.getItem('ka_dc')==='1';}catch(_){}
+  const dl=$('#spDl'),setDl=on=>{dl.setAttribute('aria-disabled',on?'false':'true');$('#spMsg').textContent=on?'Thanks for joining ♡ Your download is ready.':'';};
+  $('#spJoin').addEventListener('click',()=>{joined=true;try{localStorage.setItem('ka_dc','1');}catch(_){}setTimeout(()=>setDl(true),800);});
+  dl.addEventListener('click',e=>{if(dl.getAttribute('aria-disabled')==='true'){e.preventDefault();return;}try{if(typeof KA_STAT==='function')KA_STAT('asset_dl');}catch(_){}setTimeout(()=>{const d=$('#shopDlg');if(d.open)d.close();},400);});
+  g.addEventListener('click',e=>{const a=e.target.closest('.sh-add');if(!a)return;e.preventDefault();
+    dl.href=a.getAttribute('href');dl.setAttribute('download',a.getAttribute('download'));$('#spName').textContent=a.dataset.name||'';setDl(joined);
+    const d=$('#shopDlg');if(d.showModal)d.showModal();else d.setAttribute('open','');});
 })();
 // header currency picker (like Auren's): prices on the page show as "≈ €…" in the chosen currency; invoices, cart totals and PayPal stay in USD
 (function(){const sel=$('#curSel');if(!sel)return;

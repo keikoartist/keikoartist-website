@@ -26,7 +26,7 @@ $hits[] = time(); @file_put_contents($rl, json_encode(array_values($hits)));
 $in = json_decode((string)file_get_contents('php://input', false, null, 0, 2000), true);
 if (!is_array($in)) done(400);
 $ev = (string)($in['e'] ?? '');
-if (!in_array($ev, ['view', 'order_open', 'order_sent', 'spin'], true)) done(400);
+if (!in_array($ev, ['view', 'order_open', 'order_sent', 'spin', 'asset_dl'], true)) done(400);
 $page = substr(preg_replace('#[^a-z0-9/_-]#', '', strtolower((string)($in['p'] ?? '/'))), 0, 60) ?: '/';
 $src = strtolower(trim((string)($in['s'] ?? '')));
 $src = substr(preg_replace('/^www\./', '', preg_replace('/[^a-z0-9.\-]/', '', $src)), 0, 40) ?: 'direct';
