@@ -83,7 +83,7 @@ function db(): PDO {
   $pdo->exec('CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created)');
   $pdo->exec('CREATE TABLE IF NOT EXISTS hits(k TEXT, t INTEGER)');
   $cols = array_column($pdo->query('PRAGMA table_info(orders)')->fetchAll(), 'name');
-  foreach (['approved' => 'INTEGER DEFAULT 0', 'paid' => 'REAL DEFAULT 0', 'view_key' => 'TEXT', 'files_removed' => 'INTEGER DEFAULT 0', 'lines' => 'TEXT', 'stage' => "TEXT DEFAULT ''", 'stage_note' => "TEXT DEFAULT ''", 'stage_at' => 'INTEGER DEFAULT 0', 'ref_email' => "TEXT DEFAULT ''"] as $c => $t) if (!in_array($c, $cols, true)) $pdo->exec("ALTER TABLE orders ADD COLUMN $c $t");
+  foreach (['approved' => 'INTEGER DEFAULT 0', 'paid' => 'REAL DEFAULT 0', 'view_key' => 'TEXT', 'files_removed' => 'INTEGER DEFAULT 0', 'lines' => 'TEXT', 'stage' => "TEXT DEFAULT ''", 'stage_note' => "TEXT DEFAULT ''", 'stage_at' => 'INTEGER DEFAULT 0', 'ref_email' => "TEXT DEFAULT ''", 'billed' => 'REAL DEFAULT 0'] as $c => $t) if (!in_array($c, $cols, true)) $pdo->exec("ALTER TABLE orders ADD COLUMN $c $t");
   $pdo->exec('CREATE TABLE IF NOT EXISTS payments(txn_id TEXT PRIMARY KEY, order_id TEXT, amount REAL, currency TEXT, payer TEXT, status TEXT, created INTEGER)');
   $pdo->exec('CREATE INDEX IF NOT EXISTS idx_pay_order ON payments(order_id)');
   $pdo->exec('CREATE TABLE IF NOT EXISTS carts(token TEXT PRIMARY KEY, email TEXT, items TEXT, total REAL, created INTEGER, reminded INTEGER DEFAULT 0, done INTEGER DEFAULT 0)');
@@ -327,8 +327,19 @@ function pay_link(array $o, string $site, $total = null): string {
   return $l === '' ? '' : str_replace('a=pdf', 'a=pay', $l);
 }
 /* amount the client should pay now: plan share (50/50, 3x) on the first payment, otherwise what is left */
+function is_3x(array $o): bool { return ($o['kind'] ?? '') !== 'custom' && (bool)preg_match('/3x|3×/iu', (string)($o['plan'] ?? '')); }
+function inst_part(float $t): float { return $t > 0 ? ceil(round($t / 3 * 100, 6)) / 100 : 0.0; }
+/* 3 payments (owner, 4 Dec 2026): after the 1st part, the 2nd and 3rd are billed only when Keiko presses "Bill next installment" in the admin
+   (column `billed` = how much has been asked so far). Returns [part number, amount to bill, new billed total] for the next part. */
+function inst_next(array $o): array {
+  $t = round((float)$o['total'], 2); $paid = round((float)$o['paid'], 2); $p = inst_part($t);
+  $done = $p > 0 ? (int)floor(($paid + 0.01) / $p) : 0; $n = min(3, $done + 1);
+  $target = $n >= 3 ? $t : min($t, round($p * $n, 2));
+  return [$n, max(0.0, round($target - $paid, 2)), $target];
+}
 function pay_amount(array $o, $total = null): float {
   $t = round($total !== null ? (float)$total : (float)$o['total'], 2); $paid = (float)($o['paid'] ?? 0);
+  if ($paid > 0 && is_3x($o)) return max(0.0, round(min($t, (float)($o['billed'] ?? 0)) - $paid, 2));   // only what Keiko billed
   if ($paid > 0) return max(0.0, round($t - $paid, 2));
   $plan = (string)($o['plan'] ?? '');   // same rule as the PDF invoice (order-pdf.php)
   $k = ($o['kind'] ?? '') === 'custom' ? 1 : (strpos($plan, '50/50') !== false ? 0.5 : (preg_match('/3x|3×/iu', $plan) ? 1 / 3 : 1));
@@ -464,8 +475,9 @@ if (($_GET['a'] ?? '') === 'pay') {
   }
   if (in_array($o['status'], ['cancelled'], true)) page('Order cancelled', '<h1>This order was cancelled</h1><p>No payment is needed. Questions? Just reply to my email.</p>', true);
   $amt = pay_amount($o, $t);
+  if ($amt <= 0 && is_3x($o) && (float)$o['paid'] < (float)$o['total'] - 0.004) page('Nothing to pay right now', '<h1>Nothing to pay right now ♡</h1><p>Your installment for ' . htmlspecialchars($id) . ' is paid. I email you the link for the next part when it is due.</p>', true);
   if ($amt <= 0) page('Already paid', '<h1>Already paid ♡</h1><p>Thank you! This invoice (' . htmlspecialchars($id) . ') is fully paid.</p>', true);
-  $url = paypal_link($amt, $id, order_label($o) . ((float)$o['paid'] > 0 ? ', remaining balance' : ''), $SITE, (string)$o['view_key'], (float)$o['paid']);
+  $url = paypal_link($amt, $id, order_label($o) . ((float)$o['paid'] > 0 ? (is_3x($o) ? ', installment ' . inst_next($o)[0] . ' of 3' : ', remaining balance') : ''), $SITE, (string)$o['view_key'], (float)$o['paid']);
   if ($url === '') page('Sorry', '<h1>Sorry</h1><p>Online payment is not available right now. Please reply to my email and I will help you.</p>', true);
   header('Location: ' . $url, true, 302); exit;
 }
@@ -1051,6 +1063,7 @@ switch ($action) {
     $o['remaining_url'] = $rem > 0 && $o['paid'] > 0 ? paypal_link($rem, $o['id'], order_label($o) . ', remaining balance', $SITE) : '';
     unset($o['view_key']);
     $o['review'] = review_row((string)$o['id']);
+    if (is_3x($o) && (float)$o['paid'] > 0 && (float)$o['paid'] < (float)$o['total'] - 0.004) { $nx = inst_next($o); $o['inst'] = ['next' => $nx[0], 'amount' => $nx[1], 'billed' => round((float)$o['billed'], 2), 'open' => pay_amount($o)]; }
     try { if (filter_var((string)$o['email'], FILTER_VALIDATE_EMAIL)) { stamp_code((string)$o['email']); $o['stamps'] = stamp_card((string)$o['email']); $o['stamps']['per'] = STAMPS_PER_CARD; $o['stamps']['usd'] = STAMP_CARD_USD; } } catch (Throwable $e) {}
     $ps = db()->prepare('SELECT txn_id, amount, currency, payer, status, created FROM payments WHERE order_id = ? ORDER BY created'); $ps->execute([$o['id']]);
     $o['payments'] = array_map(function ($r) { $r['amount'] = (float)$r['amount']; $r['created'] = (int)$r['created']; return $r; }, $ps->fetchAll());
@@ -1148,6 +1161,16 @@ switch ($action) {
         "Hi $cn,\n\n$what\n" . ($note !== '' ? "\n$note\n" : '') . "\nSee your order progress: $url\n" . ($status === 'done' ? "\nHappy with your art? Leave a short review here: $url#rv\n" : '') . "\n— Keiko, KeikoArts", OWNER_EMAIL);
     }
     jout(200, ['status' => $status, 'mailed' => $mailed]);
+  }
+  case 'bill_next': {   // 3 payments: Keiko bills the next installment (2 of 3, 3 of 3); the client's pay link then asks for it
+    $o = order_row((string)($in['id'] ?? ''));
+    if (!is_3x($o)) fail(400, 'This order is not a 3-payment order.');
+    if ((float)$o['paid'] <= 0) fail(400, 'The first installment is not paid yet.');
+    if ((float)$o['paid'] >= (float)$o['total'] - 0.004) fail(400, 'This order is already paid in full.');
+    [$n, $amt, $target] = inst_next($o);
+    if ((float)$o['billed'] < $target - 0.004) db()->prepare('UPDATE orders SET billed = ?, updated = ? WHERE id = ?')->execute([$target, time(), $o['id']]);
+    $o['billed'] = max((float)$o['billed'], $target);
+    jout(200, ['part' => $n, 'amount' => pay_amount($o), 'pay_link' => pay_link($o, $SITE), 'pdf_url' => pdf_link($o, $SITE), 'track_url' => track_link($o, $SITE)]);
   }
   case 'review_set': {   // approve (1), hide (0) or delete (-1) the verified review of an order
     $o = order_row((string)($in['id'] ?? '')); $v = (int)($in['approved'] ?? 0);

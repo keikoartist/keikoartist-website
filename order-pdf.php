@@ -81,6 +81,7 @@ function ka_order_pdf(array $o, $newTotal = null, bool $brief = false): string {
   $paid = round((float)($o['paid'] ?? 0), 2); $paidFull = false;
   if ($paid > 0.004 && $total > 0) {
     if ($paid >= $total - 0.004) { $paidFull = true; $due = 0.0; $planLbl = 'paid in full'; }
+    elseif ($k < 0.5 && function_exists('pay_amount') && function_exists('inst_next')) { $due = pay_amount($o, $newTotal !== null ? round((float)$newTotal, 2) : null); $planLbl = $due > 0 ? 'installment ' . inst_next($o)[0] . ' of 3' : 'next installment not billed yet'; }   // 3 payments: only the part Keiko billed
     else { $due = round($total - $paid, 2); $planLbl = 'remaining balance'; }
   }
   $lost = false;
@@ -119,7 +120,7 @@ function ka_order_pdf(array $o, $newTotal = null, bool $brief = false): string {
   $pdf->SetFillColor(255, 244, 248); $pdf->SetDrawColor($line[0], $line[1], $line[2]); $pdf->SetLineWidth(0.4);
   if (!$brief) {
   $pdf->Rect(120, $y - 2, 74, 26, 'DF');
-  $pdf->SetXY(124, $y + 1); $pdf->SetFont('Helvetica', 'B', 8); $color($muted); $pdf->Cell(66, 4, $paidFull ? 'PAID IN FULL' : ($paid > 0.004 ? 'REMAINING DUE' : ($due < $total ? 'AMOUNT DUE NOW' : 'TOTAL DUE')));
+  $pdf->SetXY(124, $y + 1); $pdf->SetFont('Helvetica', 'B', 8); $color($muted); $pdf->Cell(66, 4, $paidFull ? 'PAID IN FULL' : ($paid > 0.004 ? ($k < 0.5 ? 'INSTALLMENT DUE' : 'REMAINING DUE') : ($due < $total ? 'AMOUNT DUE NOW' : 'TOTAL DUE')));
   $pdf->SetXY(124, $y + 6); $pdf->SetFont('Helvetica', 'B', 20); $color($pink); $pdf->Cell(66, 10, ka_money($paidFull ? $paid : $due) . ' USD');
   $pdf->SetXY(124, $y + 16.5); $pdf->SetFont('Helvetica', '', 8.5); $color($muted); $pdf->Cell(66, 4, 'Pay with PayPal  ' . KA_DOT . '  ' . $planLbl);
   }
@@ -194,7 +195,8 @@ function ka_order_pdf(array $o, $newTotal = null, bool $brief = false): string {
   $tot('Total (USD)', ka_money($total), true);
   if ($paid > 0.004) {
     $tot('Paid so far', '-' . ka_money($paid));
-    $tot($paidFull ? 'Balance' : 'Remaining due now', ka_money($due), !$paidFull);
+    $tot($paidFull ? 'Balance' : ($k < 0.5 ? 'Due now ' . KA_DOT . ' ' . $planLbl : 'Remaining due now'), ka_money($due), !$paidFull);
+    if (!$paidFull && $k < 0.5 && $total - $paid - $due > 0.004) $tot('Still to pay later', ka_money($total - $paid - $due));
   } elseif ($due < $total) {
     $tot('Due now ' . KA_DOT . ' ' . $planLbl, ka_money($due));
     $tot($k < 0.5 ? 'Remaining (2 more installments)' : 'Remaining (before final files)', ka_money($total - $due));
@@ -207,7 +209,10 @@ function ka_order_pdf(array $o, $newTotal = null, bool $brief = false): string {
   $pdf->Rect(16, $y, 178, 30, 'DF');
   $payUrl = function_exists('pay_link') && ($o['view_key'] ?? '') !== '' ? pay_link($o, (string)($GLOBALS['SITE'] ?? 'https://keikoartist.com/'), $newTotal !== null ? round((float)$newTotal, 2) : null) : '';
   $pdf->SetXY(21, $y + 3); $pdf->SetFont('Helvetica', 'B', 11); $color($ink); $pdf->Cell(0, 6, $paidFull ? 'Payment received' : 'Pay with PayPal (card or PayPal balance)', 0, 1);
-  if ($paidFull) {
+  if (!$paidFull && $paid > 0.004 && $due <= 0.004) {   // 3 payments, next part not billed yet
+    $pdf->SetXY(21, $y + 12); $pdf->SetFont('Helvetica', '', 10); $color($ink);
+    $pdf->MultiCell(168, 5.2, 'Paid so far: ' . ka_money($paid) . ' USD. Nothing to pay right now: I email you the PayPal link for the next installment when it is due.', 0, 'L');
+  } elseif ($paidFull) {
     $pdf->SetXY(21, $y + 12); $pdf->SetFont('Helvetica', '', 10); $color($ink);
     $pdf->MultiCell(168, 5.2, 'This order is paid in full (' . ka_money($paid) . ' USD). Thank you! Nothing more to pay.', 0, 'L');
   } elseif ($payUrl !== '') {
