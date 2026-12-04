@@ -1400,9 +1400,30 @@ PAGES = {'custom-vtuber-model': custom_vtuber, 'live2d-rigging': rigging, 'custo
 for _s in SVC_PAGES: PAGES[_s[0]] = (lambda a=_s: svc_page(*a))
 for _l in LANGS: PAGES[_l] = (lambda a=_l: lang_page(a))
 if XMAS_ON: PAGES['christmas'] = guide_xmas
+# clients' posts on X (read from the "Clients on X & Twitch" section of index.html, so they are edited in one place),
+# shown as plain text cards on the matching service pages (no X script there, the pages stay light)
+_HOME = open(os.path.join(ROOT, 'index.html'), encoding='utf-8').read()
+CLIENT_POSTS = {}
+for _m in re.finditer(r'<p class="xp-q">“(.*?)”</p><span class="xp-svc">(.*?)</span><a class="xp-fb" href="https://x\.com/([A-Za-z0-9_]+)/status/(\d+)"[^>]*>.*?</svg><span><b>(.*?) <small>@[^<]*</small></b><small>([^<]*?) · View post on X', _HOME):
+    CLIENT_POSTS[_m[3]] = dict(text=html.unescape(_m[1]), svc=html.unescape(_m[2]), user=_m[3], id=_m[4], name=html.unescape(_m[5]), date=_m[6])
+CLIENT_ON = {'custom-pngtuber-model': ['kairumiVT', 'LunarMarshy'], 'custom-vtuber-logo': ['Seraphina0Fire'],
+             'vtuber-twitch-banner': ['Taffikatt', 'FoxiemVT'], 'vtuber-pet': ['ShenyKumoVT', 'PixLPoPVT', 'AspiringDev44'],
+             'custom-twitch-emotes': ['PixLPoPVT'], 'vtuber-portfolio': list(CLIENT_POSTS)}
+_XS = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M17.8 3h3.1l-6.8 7.8L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.3-8.3L2 3h6.4l4.4 5.8zm-1.1 16.2h1.7L7.4 4.7H5.5z"/></svg>'
+def client_block(slug):
+    ps = [CLIENT_POSTS[u] for u in CLIENT_ON.get(slug, []) if u in CLIENT_POSTS]
+    if not ps: return ''
+    cards = ''.join(f'<figure class="xpc"><blockquote>“{e(p["text"])}”</blockquote><span class="xpc-svc">{e(p["svc"])}</span>'
+                    f'<a href="https://x.com/{p["user"]}/status/{p["id"]}" target="_blank" rel="noopener">{_XS}<span><b>{e(p["name"])}</b> @{p["user"]}<small>{e(p["date"])} · View post on X</small></span></a></figure>' for p in ps)
+    return (f'\n  <section class="sec xpc-sec"><div class="wrap"><h2>{"What clients posted on X" if len(ps) > 1 else "A client posted on X"}</h2>'
+            f'<p>Real posts by VTubers about their KeikoArts commissions. Open them on X to see for yourself.</p><div class="xpc-grid">{cards}</div></div></section>\n')
 for slug_, fn in PAGES.items():
     os.makedirs(os.path.join(ROOT, slug_), exist_ok=True)
-    open(os.path.join(ROOT, slug_, 'index.html'), 'w', encoding='utf-8').write(fn())
+    _out = fn(); _cb = client_block(slug_)
+    if _cb:
+        _i = _out.rfind('  <div class="wrap"><div class="cta">')
+        _out = _out[:_i] + _cb + _out[_i:] if _i > 0 else _out
+    open(os.path.join(ROOT, slug_, 'index.html'), 'w', encoding='utf-8').write(_out)
 open(os.path.join(ROOT, '404.html'), 'w', encoding='utf-8').write(not_found())
 urls = [('', '1.0')] + [(s + '/', '0.8') for s in PAGES]
 def page_images(u):   # artwork shown on a page, for the image sitemap (Google Images)

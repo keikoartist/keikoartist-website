@@ -191,3 +191,13 @@ body.xmas header::after{height:2px!important;bottom:-2px!important}
 .xmas-pill{display:inline-flex;align-items:center;gap:7px}
 
 .wstyles{margin-top:8px;align-items:center}.wsl{font-size:13px;font-weight:600;color:var(--muted,#a8607a);margin-right:4px;white-space:nowrap}
+/* clients' posts on X (from the homepage section, see client_block() in build_pages.py) */
+.xpc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;align-items:start}
+.xpc{margin:0;background:#fff;border:1px solid var(--line);border-radius:20px;padding:18px 20px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.xpc blockquote{margin:0;font-size:15px;line-height:1.5;color:var(--ink)}
+.xpc-svc{align-self:flex-start;font-size:12px;padding:3px 10px;border-radius:999px;background:#f4eef8;color:#6b3a8f}
+.xpc a{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;font-size:14px;min-width:0}
+.xpc a span{min-width:0;overflow-wrap:anywhere}.xpc a b{font-weight:600}
+.xpc a small{display:block;font-size:13px;color:var(--muted)}
+.xpc a svg{flex:none;width:32px;height:32px;padding:8px;border-radius:50%;background:#f4eef8;color:#1a1a1a;box-sizing:border-box}
+.xpc a:hover b{color:var(--pink-text,#c93a6a)}
