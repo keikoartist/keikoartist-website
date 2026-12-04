@@ -1036,6 +1036,10 @@ const slotTxt=k=>{if(typeof SLOTS==='undefined'||!SLOTS.open||!SLOTS.per||!(k in
       const a=$('#qdFoot a');if(a)a.addEventListener('click',()=>d.close());
       if(d.showModal)d.showModal();else d.setAttribute('open','');};}).catch(()=>{});
 })();
+// "How to order (1 min)" video in a pop-up (made from a screen recording of the real order form in test mode)
+document.addEventListener('click',e=>{const b=e.target.closest('[data-how]');if(!b)return;e.preventDefault();const d=$('#howDlg'),v=$('#howVid');if(!d)return;
+  if(d.showModal)d.showModal();else d.setAttribute('open','');try{v.currentTime=0;const pr=v.play();if(pr&&pr.catch)pr.catch(()=>{});}catch(_){}
+  if(!d.dataset.w){d.dataset.w=1;d.addEventListener('close',()=>{try{v.pause();}catch(_){}});d.addEventListener('click',ev=>{if(ev.target===d)d.close();});}});
 // "Chat with us" in the phone menu opens the chat
 document.addEventListener('click',e=>{const a=e.target.closest('.menu-chat');if(!a)return;e.preventDefault();$('#menu').classList.remove('open');const b=$('#kcBubble');if(b)b.click();});
 // the floating "Order now" button appears once the hero buttons are scrolled away
