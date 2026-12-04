@@ -339,7 +339,7 @@ function calc(){
 }
 const readyBy=rush=>new Date(Date.now()+(rush?11:21)*864e5).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});   // every commission: 3 weeks at most
 // approximate price in the visitor's own currency (rates fetched and cached by fx-api.php; the invoice is always in USD)
-const FX_CUR=(()=>{const r=((navigator.language||'').split('-')[1]||'').toUpperCase(),EU='AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK'.split(' ');
+let FX_CUR=(()=>{try{const c=localStorage.getItem('ka_cur');if(c&&c!=='USD'&&/^[A-Z]{3}$/.test(c))return c;}catch(_){}const r=((navigator.language||'').split('-')[1]||'').toUpperCase(),EU='AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK'.split(' ');
   const m={ID:'IDR',GB:'GBP',JP:'JPY',PH:'PHP',MY:'MYR',SG:'SGD',AU:'AUD',CA:'CAD',BR:'BRL',MX:'MXN',KR:'KRW',IN:'INR',TH:'THB',NZ:'NZD',CH:'CHF',SE:'SEK',NO:'NOK',DK:'DKK',PL:'PLN',CZ:'CZK',HU:'HUF',TR:'TRY',ZA:'ZAR',HK:'HKD',CN:'CNY'};
   return EU.includes(r)?'EUR':(m[r]||'');})();
 let FX=null,fxBusy=false;
@@ -1059,6 +1059,36 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-notify]');
     try{if(window.kaStat)kaStat('notify');}catch(_){}
   }catch(err){m.textContent=err.message||'Connection problem, please try again.';}
   bt.disabled=false;});})();
+// header currency picker (like Auren's): prices on the page show as "≈ €…" in the chosen currency; invoices, cart totals and PayPal stay in USD
+(function(){const sel=$('#curSel');if(!sel)return;
+  const POP=['USD','EUR','GBP','CAD','AUD','NZD','IDR','PHP','MYR','SGD','THB','VND','JPY','KRW','CNY','HKD','TWD','INR','AED','SAR','TRY','CHF','SEK','NOK','DKK','PLN','CZK','HUF','BRL','MXN','ARS','CLP','COP','PEN','ZAR'];
+  let cur='USD',rates=null;try{cur=localStorage.getItem('ka_cur')||'USD';}catch(_){}
+  const fill=l=>{const h=new Set([...sel.options].map(o=>o.value));l.forEach(c=>{if(!h.has(c)){sel.add(new Option(c,c));h.add(c);}});};
+  fill(POP);if(/^[A-Z]{3}$/.test(cur))fill([cur]);else cur='USD';sel.value=cur;
+  {const menu=$('#menu'),home=sel.previousElementSibling;if(menu&&home&&window.matchMedia){const slot=document.createElement('div');slot.className='menu-cur';slot.innerHTML='<span>Show prices in</span>';menu.appendChild(slot);
+    const mq=matchMedia('(max-width:820px)'),place=()=>{if(mq.matches)slot.appendChild(sel);else home.after(sel);};place();if(mq.addEventListener)mq.addEventListener('change',place);}}   // phones/tablets: inside the ☰ menu, the header has no room
+  const load=()=>rates?Promise.resolve(rates):fetch('fx-api.php?all=1').then(r=>r.json()).then(j=>{if(j&&j.ok&&j.rates){rates=j.rates;fill(Object.keys(rates).filter(k=>/^[A-Z]{3}$/.test(k)).sort());sel.value=cur;}return rates;});
+  ['focus','pointerdown','touchstart'].forEach(ev=>sel.addEventListener(ev,()=>{load().catch(()=>{});},{once:true,passive:true}));
+  const RX=/\$\s?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?/g,SKIP='script,style,textarea,input,select,option,.c-inv,#navTot,#tyInv,#tyPay,#cartView,#howDlg,.inv-actions,[data-usd]';
+  const mem=new WeakMap();let note=null;
+  const fmt=v=>{const x=v*rates[cur];try{return new Intl.NumberFormat(undefined,{style:'currency',currency:cur,maximumFractionDigits:x>=10?0:2}).format(x);}catch(_){return cur+' '+Math.round(x);}};
+  function apply(){if(!document.body)return;const on=cur!=='USD'&&rates&&rates[cur]>0;
+    const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;const todo=[];
+    while((n=w.nextNode())){const v=n.nodeValue;if(!v||(v.indexOf('$')<0&&!mem.has(n)))continue;const p=n.parentElement;if(!p||p.closest(SKIP))continue;todo.push(n);}
+    todo.forEach(n=>{let m=mem.get(n);if(m&&n.nodeValue!==m.conv)m=null;const base=m?m.base:n.nodeValue;
+      if(!on){if(m){n.nodeValue=base;mem.delete(n);}return;}
+      RX.lastIndex=0;if(!RX.test(base))return;RX.lastIndex=0;
+      const conv=base.replace(RX,(s,a,b)=>'≈ '+fmt(parseFloat((a+(b||'')).replace(/,/g,''))));
+      if(conv!==n.nodeValue)n.nodeValue=conv;mem.set(n,{base,conv});});
+    if(!note){const sv=$('#services .sec-more');if(sv){note=document.createElement('p');note.className='cur-note';note.setAttribute('data-usd','');sv.after(note);}}
+    if(note){note.hidden=!on;if(on)note.textContent=`Prices shown in ${cur} are estimates (≈). You always pay in USD with PayPal.`;}}
+  let tm=0;const later=()=>{clearTimeout(tm);tm=setTimeout(apply,120);};
+  new MutationObserver(ms=>{if(cur==='USD'&&!ms.some(m=>m.type==='childList'))return;later();}).observe(document.body,{childList:true,subtree:true,characterData:true});
+  sel.addEventListener('change',()=>{cur=sel.value;try{localStorage.setItem('ka_cur',cur);}catch(_){}
+    FX_CUR=cur==='USD'?FX_CUR:cur;FX=null;try{sessionStorage.removeItem('ka_fx');}catch(_){}
+    if(cur==='USD'){apply();return;}load().then(apply).catch(()=>{});});
+  if(cur!=='USD')load().then(apply).catch(()=>{});
+})();
 // "Chat with us" in the phone menu opens the chat
 document.addEventListener('click',e=>{const a=e.target.closest('.menu-chat');if(!a)return;e.preventDefault();$('#menu').classList.remove('open');const b=$('#kcBubble');if(b)b.click();});
 // the floating "Order now" button appears once the hero buttons are scrolled away

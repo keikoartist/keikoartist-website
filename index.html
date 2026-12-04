@@ -736,6 +736,9 @@ body:has(.modal.show,.sd.show,.lb.show) .kc-bubble,body:has(.modal.show,.sd.show
 .svc-empty a{color:var(--pink);font-weight:600}
 .card.hide-s{display:none!important}
 .card mark{background:#ffe08a;color:inherit;border-radius:3px;padding:0 1px}
+.nav-cur{flex:none;height:36px;border:1px solid #f0d3df;border-radius:999px;background:#fff;color:var(--ink);font:600 13px Poppins,system-ui,sans-serif;padding:0 8px 0 11px;cursor:pointer;margin:0 2px;max-width:78px}.nav-cur:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+.menu-cur{display:none}@media(max-width:820px){.menu-cur{display:flex;align-items:center;gap:10px;padding:10px 0;font-weight:500}.menu-cur span{white-space:nowrap}.menu-cur .nav-cur{width:120px;max-width:120px;flex:none;height:40px;font-size:15px;padding:0 10px}}
+.cur-note{font-size:13px;color:var(--muted);margin:6px 0 0}.cur-note[hidden]{display:none}
 .nav-search{border:0;background:none;color:var(--ink);cursor:pointer;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;flex:none}
 .nav-search:hover{background:#fff4f8;color:var(--pink)}
 @media (max-width:820px){.nav-search{margin-left:auto}.svc-search{width:100%}}
@@ -1611,7 +1614,7 @@ body.xmas header:not(.kc-head)::after{background:linear-gradient(90deg,#f2628f,#
 /* phones: the admin Inbox pill (owner only) becomes a small round icon so the header still fits */
 @media (max-width:820px){header .admin-pill{flex:none;width:40px;height:40px;padding:0!important;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;position:relative}
   header .admin-pill .ap-l{display:none}header .admin-pill b{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;font-size:11px;line-height:18px;border-radius:9px}}
-@media (max-width:400px){header .logo small{display:none}}
+@media (max-width:470px){header .logo small{display:none}}
 @media (max-width:820px){header .admin-pill{margin:0 0 0 auto!important}header:has(.admin-pill:not([hidden])) .logo small{display:none!important}header:has(.admin-pill:not([hidden])) .nav{gap:6px!important}}
 /* fonts (Nov 2026): prices in Poppins for clear numbers; one handwritten accent (Caveat, only the letters of "Hi, I'm Keiko") */
 .price b,#services .card .price b{font-family:Poppins,system-ui,sans-serif!important;font-weight:600!important;letter-spacing:-.01em}
@@ -1800,6 +1803,7 @@ body.xmas header:not(.kc-head)::after{background:linear-gradient(90deg,#f2628f,#
       <a href="https://discord.gg/FbgWxMPjf" target="_blank" rel="noopener" class="nav-2nd menu-dc"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M20.32 4.37A19.8 19.8 0 0 0 15.4 2.85a13.7 13.7 0 0 0-.63 1.29 18.4 18.4 0 0 0-5.5 0 13 13 0 0 0-.64-1.29 19.7 19.7 0 0 0-4.92 1.52C.6 9.05-.24 13.6.18 18.1a19.9 19.9 0 0 0 6.03 3.05c.49-.66.92-1.36 1.29-2.1a12.9 12.9 0 0 1-2.03-.97l.5-.39a14.2 14.2 0 0 0 12.06 0l.5.39c-.65.38-1.33.71-2.04.98.37.73.8 1.43 1.29 2.09a19.8 19.8 0 0 0 6.04-3.05c.5-5.22-.84-9.73-3.5-13.73ZM8.02 15.33c-1.18 0-2.15-1.08-2.15-2.42 0-1.33.95-2.42 2.15-2.42 1.2 0 2.17 1.1 2.15 2.42 0 1.34-.95 2.42-2.15 2.42Zm7.96 0c-1.18 0-2.15-1.08-2.15-2.42 0-1.33.95-2.42 2.15-2.42 1.2 0 2.17 1.1 2.15 2.42 0 1.34-.94 2.42-2.15 2.42Z"/></svg> Join our Discord server</a>
     </nav>
     <button type="button" class="nav-search" id="navSearch" aria-label="Search services"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="ns-txt">Search services…</span></button>
+    <select class="nav-cur" id="curSel" aria-label="Show prices in" title="Show prices in (estimate, you pay in USD)"><option value="USD">USD</option></select>
     <button type="button" class="nav-cart" id="navCart" aria-label="Your cart" title="Your cart"><svg class="ic" viewBox="0 0 24 24" width="21" height="21" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7.2 10a4.8 4.8 0 0 1 9.6 0"/><path d="M3.5 10h17l-1.6 8.3a2 2 0 0 1-2 1.7H7.1a2 2 0 0 1-2-1.7Z"/><path d="M12 17.4s-2.7-1.5-2.7-3.4a1.35 1.35 0 0 1 2.7-.5 1.35 1.35 0 0 1 2.7.5c0 1.9-2.7 3.4-2.7 3.4Z" fill="#f2628f" stroke="none"/></svg><span class="nc-n" id="navCartN" hidden>0</span></button>
     <a href="admin/" class="admin-pill" id="adminPill" hidden aria-label="Admin inbox"><svg class="ic" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span class="ap-l">Inbox</span> <b id="adminCount" hidden></b></a>
     <a href="https://discord.gg/FbgWxMPjf" target="_blank" rel="noopener" class="nav-dc" aria-label="Join the KeikoArts Discord server"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M20.32 4.37A19.8 19.8 0 0 0 15.4 2.85a13.7 13.7 0 0 0-.63 1.29 18.4 18.4 0 0 0-5.5 0 13 13 0 0 0-.64-1.29 19.7 19.7 0 0 0-4.92 1.52C.6 9.05-.24 13.6.18 18.1a19.9 19.9 0 0 0 6.03 3.05c.49-.66.92-1.36 1.29-2.1a12.9 12.9 0 0 1-2.03-.97l.5-.39a14.2 14.2 0 0 0 12.06 0l.5.39c-.65.38-1.33.71-2.04.98.37.73.8 1.43 1.29 2.09a19.8 19.8 0 0 0 6.04-3.05c.5-5.22-.84-9.73-3.5-13.73ZM8.02 15.33c-1.18 0-2.15-1.08-2.15-2.42 0-1.33.95-2.42 2.15-2.42 1.2 0 2.17 1.1 2.15 2.42 0 1.34-.95 2.42-2.15 2.42Zm7.96 0c-1.18 0-2.15-1.08-2.15-2.42 0-1.33.95-2.42 2.15-2.42 1.2 0 2.17 1.1 2.15 2.42 0 1.34-.94 2.42-2.15 2.42Z"/></svg><span>Discord</span></a>
@@ -2567,6 +2571,6 @@ const SERVICES = {
 };
 /* ========================================================== */
 </script>
-<script src="assets/app.js?v=94d2a49b" defer></script>
+<script src="assets/app.js?v=c7debf7f" defer></script>
 </body>
 </html>
