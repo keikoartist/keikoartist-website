@@ -680,6 +680,115 @@ def svc_page(slug, key, h1, title, eyebrow, lead2, faq_x):
     desc = SVC_DESC[slug].format(low=money(low), eta=S['eta'])
     return page(slug, title, desc, h1, h1, body, faq, hero, key, service_ld(h1, SITE + slug + '/', desc, low))
 
+
+# ---------------------------------------------------------------- 3d. Spanish and Portuguese landing pages (big VTuber audiences in Latin America and Brazil)
+# Prices from SERVICES; the order form and messages stay in English (the page says so).
+LANGS = {
+  'es': dict(locale='es_ES', crumb='Español', title='Modelos VTuber personalizados y rigging Live2D | KeikoArts',
+    desc='Modelos VTuber originales dibujados desde cero y riggeados en Live2D, listos para VTube Studio. Desde {vt}. Pago con PayPal, entrega en 3 semanas como máximo.',
+    eyebrow='Estudio de arte VTuber y Live2D', h1='Modelos VTuber personalizados y rigging Live2D',
+    lead='Diseño tu personaje desde cero, estilo anime entre lo tierno y lo gótico, y lo riggeo en Live2D para que se mueva en VTube Studio. Más de 200 comisiones terminadas.',
+    order='Hacer un pedido', port='Ver portafolio',
+    facts=['Desde <b>{vt}</b>', 'Listo en <b>3 semanas</b> como máximo', 'Pago con <b>PayPal</b>'],
+    h_price='Precios del modelo VTuber (USD)', cols=['Tamaño', 'Solo arte', 'Arte + rig', 'Solo rig'], sizes=['Busto', 'Medio cuerpo', 'Cuerpo completo'],
+    price_note='Solo arte: PSD por capas, listo para riggear. Arte + rig: modelo Live2D que se mueve, con archivo de VTube Studio. Solo rig: tú envías tu PSD y yo lo riggeo.',
+    addons='Extras: expresión o toggle extra +{ex}, toggle de manos +{ht}, VBridger +{vb}, outfit extra +{of}, peinado extra +{hs}, derechos comerciales / merch +{cm}.',
+    h_more='Otros servicios', more=[('VTuber Packages', 'Paquetes de debut (modelo + emotes + extras)'), ('PNGTuber', 'PNGTuber'), ('Emotes', 'Emotes para Twitch y Discord, cada uno'), ('Chibi VTuber', 'Chibi VTuber'), ('Custom PFP', 'Foto de perfil'), ('Stream Overlay', 'Overlay y pantallas de stream')],
+    from_='desde', h_get='Qué recibes',
+    gets=['Arte del personaje separado en capas (PSD), listo para riggear', 'Rigging: giro de cabeza, parpadeo, sincronización de labios y física de pelo y ropa', 'Archivo de VTube Studio, listo para hacer stream', 'Avances en cada etapa y una página para seguir tu pedido'],
+    h_how='Cómo hacer un pedido', steps=[('Elige y envía el formulario', 'Elige tamaño y extras, describe tu personaje y adjunta referencias. ¿Aún no tienes diseño? Descríbelo y lo diseñamos juntos.'),
+      ('Paga con PayPal', 'Ves el total antes de pagar. Pago completo, 50/50 o en 3 partes para pedidos de más de $150. Se suma una comisión de PayPal del 13%.'),
+      ('Boceto y avances', 'Primero ves el boceto (revisiones ilimitadas en esa etapa) y luego avances del lineart, color y rigging.'),
+      ('Archivos por email', 'Recibes los archivos finales por email, listos para usar.')],
+    h_lang='Idioma', lang_note='El formulario de pedido y los mensajes están en inglés. Un inglés sencillo está perfecto; también puedes usar un traductor. ¿Dudas antes de pedir? Pregunta gratis en Discord.',
+    cta_t='¿Lista o listo para tu debut?', cta_p='Envía tu idea y ve el total antes de pagar.', discord='Preguntar en Discord',
+    faq=[('¿Cuánto cuesta un modelo VTuber?', 'Arte + rig: busto {b2}, medio cuerpo {h2}, cuerpo completo {f2} (USD). Solo arte desde {b1}. Se suma una comisión de PayPal del 13%.'),
+         ('¿Cuánto tarda?', 'Cada comisión se termina en 3 semanas como máximo. Hay entrega urgente (+25%).'),
+         ('¿Cómo pago?', 'Con PayPal (tarjeta o saldo de PayPal), en dólares: completo, 50/50, o en 3 partes para pedidos de más de $150.'),
+         ('¿Puedo usar el modelo en streams monetizados?', 'Sí. El uso personal, streams y videos monetizados siempre están incluidos. Los derechos de merch cuestan +{cm}.'),
+         ('¿Hablas español?', 'El formulario y los mensajes son en inglés. Puedes escribir en inglés sencillo o con traductor; lo importante son tus referencias.')]),
+  'pt': dict(locale='pt_BR', crumb='Português', title='Modelos VTuber personalizados e rigging Live2D | KeikoArts',
+    desc='Modelos VTuber originais desenhados do zero e riggados em Live2D, prontos para o VTube Studio. A partir de {vt}. Pagamento via PayPal, entrega em até 3 semanas.',
+    eyebrow='Estúdio de arte VTuber e Live2D', h1='Modelos VTuber personalizados e rigging Live2D',
+    lead='Eu desenho sua personagem do zero, em estilo anime entre o fofo e o gótico, e faço o rigging em Live2D para ela se mexer no VTube Studio. Mais de 200 comissões concluídas.',
+    order='Fazer um pedido', port='Ver portfólio',
+    facts=['A partir de <b>{vt}</b>', 'Pronto em até <b>3 semanas</b>', 'Pagamento via <b>PayPal</b>'],
+    h_price='Preços do modelo VTuber (USD)', cols=['Tamanho', 'Só arte', 'Arte + rig', 'Só rig'], sizes=['Busto', 'Meio corpo', 'Corpo inteiro'],
+    price_note='Só arte: PSD em camadas, pronto para rig. Arte + rig: modelo Live2D que se mexe, com arquivo do VTube Studio. Só rig: você envia seu PSD e eu faço o rigging.',
+    addons='Extras: expressão ou toggle extra +{ex}, toggle de mãos +{ht}, VBridger +{vb}, roupa extra +{of}, penteado extra +{hs}, direitos comerciais / merch +{cm}.',
+    h_more='Outros serviços', more=[('VTuber Packages', 'Pacotes de debut (modelo + emotes + extras)'), ('PNGTuber', 'PNGTuber'), ('Emotes', 'Emotes para Twitch e Discord, cada'), ('Chibi VTuber', 'Chibi VTuber'), ('Custom PFP', 'Foto de perfil'), ('Stream Overlay', 'Overlay e telas de live')],
+    from_='a partir de', h_get='O que você recebe',
+    gets=['Arte da personagem separada em camadas (PSD), pronta para rig', 'Rigging: giro de cabeça, piscar, sincronia labial e física de cabelo e roupa', 'Arquivo do VTube Studio, pronto para a live', 'Atualizações em cada etapa e uma página para acompanhar o pedido'],
+    h_how='Como fazer um pedido', steps=[('Escolha e envie o formulário', 'Escolha o tamanho e os extras, descreva sua personagem e anexe referências. Ainda não tem design? Descreva e a gente cria juntos.'),
+      ('Pague com PayPal', 'Você vê o total antes de pagar. Pagamento integral, 50/50 ou em 3 partes para pedidos acima de $150. É somada uma taxa do PayPal de 13%.'),
+      ('Esboço e atualizações', 'Primeiro você vê o esboço (revisões ilimitadas nessa etapa) e depois atualizações do lineart, cor e rigging.'),
+      ('Arquivos por email', 'Você recebe os arquivos finais por email, prontos para usar.')],
+    h_lang='Idioma', lang_note='O formulário de pedido e as mensagens são em inglês. Um inglês simples já está ótimo; você também pode usar um tradutor. Dúvidas antes de pedir? Pergunte de graça no Discord.',
+    cta_t='Pronta ou pronto para o seu debut?', cta_p='Envie sua ideia e veja o total antes de pagar.', discord='Perguntar no Discord',
+    faq=[('Quanto custa um modelo VTuber?', 'Arte + rig: busto {b2}, meio corpo {h2}, corpo inteiro {f2} (USD). Só arte a partir de {b1}. É somada uma taxa do PayPal de 13%.'),
+         ('Quanto tempo demora?', 'Toda comissão fica pronta em até 3 semanas. Há entrega urgente (+25%).'),
+         ('Como eu pago?', 'Pelo PayPal (cartão ou saldo PayPal), em dólares: integral, 50/50, ou em 3 partes para pedidos acima de $150.'),
+         ('Posso usar o modelo em lives monetizadas?', 'Sim. Uso pessoal, lives e vídeos monetizados estão sempre incluídos. Direitos de merch custam +{cm}.'),
+         ('Você fala português?', 'O formulário e as mensagens são em inglês. Você pode escrever em inglês simples ou com tradutor; o mais importante são suas referências.')]),
+}
+LANG_ALTS = '<link rel="alternate" hreflang="en" href="' + SITE + '">\n' + ''.join(f'<link rel="alternate" hreflang="{l}" href="{SITE}{l}/">\n' for l in LANGS) + '<link rel="alternate" hreflang="x-default" href="' + SITE + '">\n'
+
+def lang_page(l):
+    L = LANGS[l]; V = SERVICES['VTuber']; pk = [p[1] for p in V['packages']]; ad = {a[0]: money(a[1]) for a in V['addons']}
+    f = dict(vt=money(V['from']), b1=money(pk[0]), b2=money(pk[3]), h2=money(pk[4]), f2=money(pk[5]),
+             ex=ad['Extra expression / toggle'], ht=ad['Hand toggle'], vb=ad['VBridger'], of=ad['Extra outfit'], hs=ad['Extra hairstyle'], cm=ad['Commercial / merch rights'])
+    fm = lambda s: s.format(**f)
+    rows = ''.join(f'<tr><td>{e(L["sizes"][i])}</td><td class="num">{money(pk[i])}</td><td class="num"><b>{money(pk[3 + i])}</b></td><td class="num">{money(pk[6 + i])}</td></tr>' for i in range(3))
+    more = ''.join(f'<div class="box"><h3>{e(n)}</h3><p>{L["from_"].capitalize()} <b>{money(SERVICES[k].get("from") or min(x[1] for x in SERVICES[k]["packages"]))}</b></p></div>' for k, n in L['more'])
+    hero = 'custom-vtuber-model-keikoarts' if os.path.exists(os.path.join(ROOT, 'images', 'custom-vtuber-model-keikoarts.webp')) else GALLERY['VTuber'][0]
+    body = f"""  <section class="wrap phero">
+    <div>
+      <p class="eyebrow">{e(L["eyebrow"])}</p>
+      <h1 class="serif">{e(L["h1"])}</h1>
+      <p class="lead">{e(L["lead"])}</p>
+      <div class="btns"><a class="btn btn-pink arrow" rel="nofollow" href="/?order=VTuber&amp;ref={l}">{e(L["order"])}</a><a class="btn btn-ghost" href="/vtuber-portfolio/">{e(L["port"])}</a></div>
+      <div class="facts">{"".join(f"<span>{fm(x)}</span>" for x in L["facts"])}</div>
+    </div>
+    <figure>{img(hero, eager=True)}</figure>
+  </section>
+
+  <section class="sec"><div class="wrap">
+    <h2>{e(L["h_price"])}</h2>
+    <div class="tblwrap"><table class="tbl"><thead><tr>{"".join(f"<th{chr(32) + chr(99) + chr(108) + chr(97) + chr(115) + chr(115) + chr(61) + chr(34) + chr(110) + chr(117) + chr(109) + chr(34) if i else str()}>{e(c)}</th>" for i, c in enumerate(L["cols"]))}</tr></thead><tbody>{rows}</tbody></table></div>
+    <p class="note">{e(L["price_note"])}</p>
+    <p class="note">{e(fm(L["addons"]))}</p>
+  </div></section>
+
+  <section class="sec"><div class="wrap">
+    <h2>{e(L["h_get"])}</h2>
+    <div class="grid">{"".join(f'<div class="box"><p>{e(x)}</p></div>' for x in L["gets"])}</div>
+  </div></section>
+
+  <section class="sec"><div class="wrap">
+    <h2>{e(L["h_more"])}</h2>
+    <div class="grid">{more}</div>
+  </div></section>
+
+  <section class="sec"><div class="wrap">
+    <h2>{e(L["h_how"])}</h2>
+    <ol class="steps">{"".join(f"<li><b>{e(a)}</b><span>{e(b)}</span></li>" for a, b in L["steps"])}</ol>
+  </div></section>
+
+  <section class="sec"><div class="wrap">
+    <h2>{e(L["h_lang"])}</h2>
+    <p>{e(L["lang_note"])} <a href="https://discord.gg/FbgWxMPjf" rel="noopener">{e(L["discord"])}</a></p>
+  </div></section>
+{cta(e(L["cta_t"]), e(L["cta_p"]), "VTuber", e(L["order"]))}"""
+    faq = [(q, fm(a)) for q, a in L['faq']]
+    out = page(l, L['title'], fm(L['desc']), L['h1'], L['crumb'], body, faq, hero, 'VTuber')
+    out = re.sub(r'\n?\s*<p class="style-line">.*?</p>', '', out, count=1)   # the English signature line
+    out = out.replace('>Frequently asked questions<', '>' + ('Preguntas frecuentes' if l == 'es' else 'Perguntas frequentes') + '<')
+    out = out.replace('<html lang="en">', f'<html lang="{l}">', 1)
+    out = out.replace("</svg> Spin the Christmas wheel'", "</svg> " + ('Gira la ruleta de Navidad' if l == 'es' else 'Gire a roleta de Natal') + "'")
+    out = out.replace('href="/?order=VTuber"', f'href="/?order=VTuber&amp;ref={l}"')
+    out = out.replace('>Home</a>', '>' + ('Inicio' if l == 'es' else 'Início') + '</a>').replace('"name":"Home"', '"name":"' + ('Inicio' if l == 'es' else 'Início') + '"').replace('content="en_US"', f'content="{L["locale"]}"', 1)
+    return re.sub(r'(<link rel="canonical"[^>]*>\n)', lambda m: m.group(1) + LANG_ALTS, out, count=1)
+
 # ---------------------------------------------------------------- 4. portfolio
 # style tags for the portfolio's "By style" filter (chosen by looking at each piece)
 STYLES = [('cute', 'Cute'), ('gothic', 'Gothic'), ('fantasy', 'Animal ears & fantasy'), ('boys', 'Boys')]
@@ -1289,6 +1398,7 @@ PAGES = {'custom-vtuber-model': custom_vtuber, 'live2d-rigging': rigging, 'custo
          'vtuber-model-cost': guide_cost, 'how-to-commission-a-vtuber-model': guide_howto, 'live2d-vs-pngtuber': guide_compare, 'how-to-become-a-vtuber': guide_start,
          'vtuber-debut-checklist': guide_debut, 'vtube-studio-setup': guide_vts}
 for _s in SVC_PAGES: PAGES[_s[0]] = (lambda a=_s: svc_page(*a))
+for _l in LANGS: PAGES[_l] = (lambda a=_l: lang_page(a))
 if XMAS_ON: PAGES['christmas'] = guide_xmas
 for slug_, fn in PAGES.items():
     os.makedirs(os.path.join(ROOT, slug_), exist_ok=True)
