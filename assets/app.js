@@ -985,6 +985,11 @@ let tabVisitorN=0,tabAdminN=0;const tabSync=()=>tabDot(tabVisitorN+tabAdminN);
   if('IntersectionObserver' in window){const io=new IntersectionObserver(es=>{if(es[0].isIntersecting){io.disconnect();upd();loadVerified();}},{rootMargin:'400px'});io.observe(g);}else{upd();loadVerified();}   // measure only when the reviews come near (saves layout work at load)
   if('IntersectionObserver' in window)new IntersectionObserver(es=>es.forEach(e=>document.body.classList.toggle('in-reviews',e.isIntersecting)),{rootMargin:'-85% 0px 0px 0px'}).observe($('#reviews'));
 })();
+// clients' posts on X: X's own embed script loads only when the section comes near (the plain link cards show until then, or if X is blocked)
+(function(){const sec=$('#onx');if(!sec||/[?&]dryrun=1/.test(location.search)||navigator.webdriver)return;
+  const load=()=>{if(window.twttr&&twttr.widgets){twttr.widgets.load(sec);return;}const sc=document.createElement('script');sc.src='https://platform.twitter.com/widgets.js';sc.async=true;sc.charset='utf-8';document.head.appendChild(sc);};
+  if('IntersectionObserver' in window){const io=new IntersectionObserver(es=>{if(es[0].isIntersecting){io.disconnect();load();}},{rootMargin:'600px'});io.observe(sec);}else load();
+})();
 // slots left per service (SLOTS.per): on the service cards, in the service list and in the order form
 const slotTxt=k=>{if(typeof SLOTS==='undefined'||!SLOTS.open||!SLOTS.per||!(k in SLOTS.per))return '';const n=SLOTS.per[k];return n>0?`${n} slot${n===1?'':'s'} left`:'Fully booked';};
 (function(){
