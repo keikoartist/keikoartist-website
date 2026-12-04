@@ -963,7 +963,7 @@ let tabVisitorN=0,tabAdminN=0;const tabSync=()=>tabDot(tabVisitorN+tabAdminN);
 // reviews: carousel controls on phones; floating buttons step aside while reviews are at the bottom of the screen
 (function(){
   const g=$('.rv-grid'),nav=$('.rv-nav');if(!g||!nav)return;
-  const cards=[...g.querySelectorAll('.rv-card')],dots=nav.querySelector('.rv-dots'),prev=nav.querySelector('.rv-prev'),next=nav.querySelector('.rv-next');
+  let cards=[...g.querySelectorAll('.rv-card')];const dots=nav.querySelector('.rv-dots'),prev=nav.querySelector('.rv-prev'),next=nav.querySelector('.rv-next');
   dots.innerHTML='<span class="rv-ctr" aria-live="polite"></span>';const ctr=dots.firstChild;
   const step=()=>cards.length>1?(cards[1].offsetLeft-cards[0].offsetLeft)||g.clientWidth:g.clientWidth;
   const cur=()=>Math.max(0,Math.min(cards.length-1,Math.round(g.scrollLeft/step())));
@@ -973,7 +973,16 @@ let tabVisitorN=0,tabAdminN=0;const tabSync=()=>tabDot(tabVisitorN+tabAdminN);
   addEventListener('resize',()=>fit(cur()),{passive:true});
   let raf=0;g.addEventListener('scroll',()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(upd);},{passive:true});
   prev.onclick=()=>go(cur()-1);next.onclick=()=>go(cur()+1);
-  if('IntersectionObserver' in window){const io=new IntersectionObserver(es=>{if(es[0].isIntersecting){io.disconnect();upd();}},{rootMargin:'400px'});io.observe(g);}else upd();   // measure only when the reviews come near (saves layout work at load)
+  // verified reviews from delivered orders (written on the tracking page, approved by Keiko): shown first, with a "Verified order" badge
+  const ck='<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const loadVerified=()=>{if(!LIVE_SITE)return;fetch('order-api.php?a=reviews').then(r=>r.ok?r.json():null).then(d=>{const rs=d&&Array.isArray(d.reviews)?d.reviews:[];if(!rs.length)return;
+    const first=g.firstElementChild;
+    rs.forEach(r=>{const s=Math.max(1,Math.min(5,+r.stars||5));const f=document.createElement('figure');f.className='rv-card rv-new';
+      f.innerHTML=`<div class="rv-stars" role="img" aria-label="${s} out of 5 stars">${'★'.repeat(s)}${'☆'.repeat(5-s)}</div><blockquote>“${esc(r.text)}”</blockquote>${r.service?`<ul class="rv-tags"><li>${esc(r.service)}</li></ul>`:''}<figcaption><span class="rv-av" aria-hidden="true">${esc((r.name||'A').charAt(0).toUpperCase())}</span><span><b>${esc(r.name||'Anonymous')}</b><small>${esc(r.month||'')}</small><span class="rv-ver" title="Written by the client of a delivered order on keikoartist.com">${ck} Verified order</span></span></figcaption>`;
+      g.insertBefore(f,first);});
+    const sc=$('.rv-score');if(sc&&sc.dataset.sum){const n=+sc.dataset.n+rs.length,sum=+sc.dataset.sum+rs.reduce((a,r)=>a+Math.max(1,Math.min(5,+r.stars||5)),0);const a=$('.rv-avg',sc);if(a)a.textContent=(Math.floor(sum/n*100)/100).toFixed(2)+' from '+n+' client reviews';}
+    cards=[...g.querySelectorAll('.rv-card')];g.scrollLeft=0;upd();}).catch(()=>{});};
+  if('IntersectionObserver' in window){const io=new IntersectionObserver(es=>{if(es[0].isIntersecting){io.disconnect();upd();loadVerified();}},{rootMargin:'400px'});io.observe(g);}else{upd();loadVerified();}   // measure only when the reviews come near (saves layout work at load)
   if('IntersectionObserver' in window)new IntersectionObserver(es=>es.forEach(e=>document.body.classList.toggle('in-reviews',e.isIntersecting)),{rootMargin:'-85% 0px 0px 0px'}).observe($('#reviews'));
 })();
 // slots left per service (SLOTS.per): on the service cards, in the service list and in the order form

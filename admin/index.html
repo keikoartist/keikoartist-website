@@ -666,7 +666,17 @@ async function openOrder(id){
     if(sc.given>0){const u=el('button','btn ghost small','Undo');u.type='button';u.onclick=async()=>{u.disabled=true;try{const r=await oapi({action:'stamp_given',id,step:-1});stDraw(r.stamps);}catch(e){if(e.message!=='login')alert(e.message);u.disabled=false;}};row.appendChild(u);}
     stC.appendChild(row);};
   stDraw(o.stamps||null);
-  body.append(mc,pgPC,stC,cc,oc);
+  // verified review from the client (tracking page, only after the order is Done); shows on the homepage once approved
+  const rvC=el('div','card');
+  const rvDraw=r=>{rvC.innerHTML='';rvC.appendChild(el('h3',null,'Review (Verified order)'));
+    if(!r){rvC.appendChild(el('p','note-off',o.status==='done'?'No review yet. The client can write one on the tracking page.':'The client can write a review once the order is marked Done.'));return;}
+    rvC.appendChild(el('p',null,'★'.repeat(r.stars)+'☆'.repeat(5-r.stars)+' · '+r.name+' · '+(+r.approved?'APPROVED, on the homepage':'waiting for your approval')));
+    rvC.appendChild(el('p',null,'“'+r.text+'”'));
+    const row=el('div','paylinks');const btn=(t,v,cls)=>{const b=el('button',cls,t);b.type='button';b.onclick=async()=>{if(v===-1&&!confirm('Delete this review?'))return;b.disabled=true;try{const x=await oapi({action:'review_set',id,approved:v});rvDraw(x.review);}catch(e){if(e.message!=='login')alert(e.message);b.disabled=false;}};row.appendChild(b);};
+    if(+r.approved)btn('Hide from homepage',0,'btn ghost small');else btn('✓ Approve (show on homepage)',1,'btn small');
+    btn('Delete',-1,'btn ghost small');rvC.appendChild(row);};
+  rvDraw(o.review||null);
+  body.append(mc,pgPC,stC,rvC,cc,oc);
   // files
   if(o.files_removed&&o.files&&o.files.length){const fc=el('div','card');fc.appendChild(el('h3',null,'Reference files'));fc.appendChild(el('p','note-off',`${o.files.length} file(s) were removed automatically 30 days after this order was finished, to save hosting space.`));body.appendChild(fc);}
   else if(o.files&&o.files.length){const fc=el('div','card');fc.appendChild(el('h3',null,`Reference files (${o.files.length})`));const g=el('div','files');fc.appendChild(g);body.appendChild(fc);

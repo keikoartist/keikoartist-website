@@ -50,7 +50,7 @@ function fail(int $code, string $msg): void {
   jout($code, ['error' => $msg]);
 }
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST' && !in_array($_GET['a'] ?? '', ['pdf', 'pay', 'track', 'cartget', 'cartremind', 'queue', 'coupon', 'promo'], true)) fail(405, 'POST only');   // GET only for the invoice PDF, pay and tracking links
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' && !in_array($_GET['a'] ?? '', ['pdf', 'pay', 'track', 'cartget', 'cartremind', 'queue', 'coupon', 'promo', 'reviews'], true)) fail(405, 'POST only');   // GET only for the invoice PDF, pay and tracking links
 $hostHdr = strtolower($_SERVER['HTTP_HOST'] ?? '');
 $host = preg_replace('/:\d+$/', '', $hostHdr);
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
@@ -86,6 +86,7 @@ function db(): PDO {
   $pdo->exec('CREATE TABLE IF NOT EXISTS payments(txn_id TEXT PRIMARY KEY, order_id TEXT, amount REAL, currency TEXT, payer TEXT, status TEXT, created INTEGER)');
   $pdo->exec('CREATE INDEX IF NOT EXISTS idx_pay_order ON payments(order_id)');
   $pdo->exec('CREATE TABLE IF NOT EXISTS carts(token TEXT PRIMARY KEY, email TEXT, items TEXT, total REAL, created INTEGER, reminded INTEGER DEFAULT 0, done INTEGER DEFAULT 0)');
+  $pdo->exec('CREATE TABLE IF NOT EXISTS reviews(order_id TEXT PRIMARY KEY, name TEXT, stars INTEGER, text TEXT, service TEXT, created INTEGER, approved INTEGER DEFAULT 0)');   // verified reviews: only from a delivered order (tracking link)
   $pdo->exec('CREATE TABLE IF NOT EXISTS ipn_log(id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER, ok INTEGER, note TEXT)');
   return $pdo;
 }
@@ -684,6 +685,53 @@ if (($_GET['a'] ?? '') === 'queue') {
   jout(200, ['working' => $n]);
 }
 
+/* =================== verified reviews (owner, 4 Dec 2026) ===================
+   Only the client of a delivered order (status done) can write one, from their private tracking link.
+   Keiko approves it in the admin before it shows on the homepage as "Verified order". */
+function review_open(array $o): bool { return $o['status'] === 'done'; }
+function review_row(string $id) { $st = db()->prepare('SELECT * FROM reviews WHERE order_id = ?'); $st->execute([$id]); return $st->fetch() ?: null; }
+function review_form(array $o, string $msg = ''): string {
+  if (!review_open($o)) return '';
+  $r = review_row((string)$o['id']);
+  if ($r && (int)$r['approved'] === 1) return '<div class="rvw"><b>Thank you for your review! ♡</b><p class="muted" style="margin:6px 0 0">It shows on keikoartist.com with a "Verified order" badge.</p></div>';
+  $first = trim(preg_split('/\s+/', no_links((string)$o['name']))[0] ?? '');
+  $name = $r ? (string)$r['name'] : $first; $stars = $r ? (int)$r['stars'] : 5; $txt = $r ? (string)$r['text'] : '';
+  $st = ''; for ($i = 5; $i >= 1; $i--) $st .= '<input type="radio" name="stars" id="s' . $i . '" value="' . $i . '"' . ($i === $stars ? ' checked' : '') . '><label for="s' . $i . '" title="' . $i . ' stars">★</label>';
+  return '<style>.rvw{background:#fff0f5;border:1px solid #fbd3e0;border-radius:14px;padding:16px;margin:18px 0}.rvw h2{font-size:18px;margin:0 0 4px;color:#7a2846}.stars{display:inline-flex;flex-direction:row-reverse;gap:2px;font-size:30px;margin:6px 0}.stars input{position:absolute;opacity:0;width:1px;height:1px}.stars label{color:#f3c6d6;cursor:pointer;line-height:1}.stars input:checked~label,.stars label:hover,.stars label:hover~label{color:#f2628f}.stars input:focus-visible+label{outline:2px solid #6b3a8f;border-radius:4px}'
+    . '.rvw textarea,.rvw input[type=text]{width:100%;box-sizing:border-box;border:1px solid #fbd3e0;border-radius:10px;padding:10px;font:inherit;font-size:16px;color:#7a2846;margin:4px 0 10px}.rvw button{background:#c93a6a;color:#fff;border:0;border-radius:999px;padding:12px 22px;font-weight:bold;font-size:15px;cursor:pointer}.rvw .ok{color:#2f7a45;font-weight:bold}.rvw .er{color:#b3261e;font-weight:bold}</style>'
+    . '<form class="rvw" method="post" action="order-api.php?a=review"><h2>' . ($r ? 'Your review (waiting for approval)' : 'How was your commission?') . '</h2>'
+    . ($msg !== '' ? '<p class="' . ($msg[0] === '!' ? 'er' : 'ok') . '">' . h(ltrim($msg, '!')) . '</p>' : '<p class="muted" style="margin:0">Your review shows on keikoartist.com with a <b>"Verified order"</b> badge, because it comes from a real delivered order.</p>')
+    . '<input type="hidden" name="id" value="' . h((string)$o['id']) . '"><input type="hidden" name="k" value="' . h((string)$o['view_key']) . '">'
+    . '<div class="stars" role="radiogroup" aria-label="Your rating">' . $st . '</div>'
+    . '<label for="rvT" style="display:block;font-size:14px">Your review</label><textarea id="rvT" name="text" rows="4" minlength="20" maxlength="1000" required placeholder="What did you like? How was working with Keiko?">' . h($txt) . '</textarea>'
+    . '<label for="rvN" style="display:block;font-size:14px">Name shown (or leave empty for "Anonymous")</label><input type="text" id="rvN" name="name" maxlength="40" value="' . h($name) . '" autocomplete="nickname">'
+    . '<button type="submit">' . ($r ? 'Update review' : 'Send review') . '</button></form>';
+}
+if (($_GET['a'] ?? '') === 'review' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+  rate_limit('review:' . client_ip(), 20, 3600);
+  $id = (string)($_POST['id'] ?? ''); $k = (string)($_POST['k'] ?? '');
+  $nf = function () { http_response_code(404); page('Order not found', '<h1>Order not found</h1><p>Please use the link in your email.</p>', true); };
+  if (!preg_match('/^(INV|REQ)-\d{4}-\d{4}$/', $id) || !preg_match('/^[a-f0-9]{16}$/', $k)) $nf();
+  $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch();
+  if (!$o || !hash_equals((string)$o['view_key'], $k)) $nf();
+  $back = 'order-api.php?a=track&id=' . rawurlencode($id) . '&k=' . $k;
+  if (!review_open($o)) { header('Location: ' . $back); exit; }
+  $old = review_row($id);
+  if ($old && (int)$old['approved'] === 1) { header('Location: ' . $back . '&rv=done#rv'); exit; }
+  $stars = max(1, min(5, (int)($_POST['stars'] ?? 5)));
+  $text = trim(no_links(clean(strip_tags((string)($_POST['text'] ?? '')), 1000)));
+  $name = trim(no_links(clean(strip_tags((string)($_POST['name'] ?? '')), 40))); if (mb_strlen($name) < 2) $name = 'Anonymous';
+  if (mb_strlen($text) < 20) { header('Location: ' . $back . '&rv=short#rv'); exit; }
+  db()->prepare('INSERT OR REPLACE INTO reviews(order_id, name, stars, text, service, created, approved) VALUES(?,?,?,?,?,?,0)')->execute([$id, $name, $stars, $text, (string)$o['service'], time()]);
+  if ($hook = discord_hook($cfg)) discord_post($hook, ['content' => ($old ? '✏️ Review updated' : '⭐ New review') . " for {$o['id']} (" . str_repeat('★', $stars) . "): " . mb_substr($text, 0, 300) . "\nApprove it in admin → Orders → {$o['id']} → Review."]);
+  header('Location: ' . $back . '&rv=sent#rv'); exit;
+}
+if (($_GET['a'] ?? '') === 'reviews') {   // approved verified reviews for the homepage (no emails, no order IDs)
+  header('Cache-Control: public, max-age=300');
+  $rows = db()->query('SELECT name, stars, text, service, created FROM reviews WHERE approved = 1 ORDER BY created DESC LIMIT 60')->fetchAll();
+  jout(200, ['reviews' => array_map(function ($r) { return ['name' => (string)$r['name'], 'stars' => (int)$r['stars'], 'text' => (string)$r['text'], 'service' => (string)$r['service'], 'month' => date('M Y', (int)$r['created'])]; }, $rows)]);
+}
+
 /* =================== public: the client follows their order (like VGen's progress view) =================== */
 if (($_GET['a'] ?? '') === 'track') {
   rate_limit('track:' . client_ip(), 120, 3600);
@@ -718,7 +766,7 @@ if (($_GET['a'] ?? '') === 'track') {
     . ($note !== '' ? '<p class="note"><b>Update from Keiko' . ((int)$o['stage_at'] ? ' · ' . date('M j', (int)$o['stage_at']) : '') . ':</b><br>' . h($note) . '</p>' : '')
     . '<ol class="tl">' . $li . '</ol>'
     . (!$done ? '<p>Ready by about <b>' . h($ready) . '</b> (3 weeks at most' . ($started ? '' : ', counted from your order') . '). I email you at every stage.</p>' : '')
-    . $pay . (function () use ($o, $SITE) { try { stamp_code((string)$o['email']); return stamp_html((string)$o['email'], $SITE); } catch (Throwable $e) { return ''; } })(), true);
+    . $pay . '<div id="rv"></div>' . review_form($o, ['sent' => 'Thank you! Keiko will approve your review soon.', 'short' => '!Please write at least 20 characters.', 'done' => 'Your review is already published. Thank you!'][(string)($_GET['rv'] ?? '')] ?? '') . (function () use ($o, $SITE) { try { stamp_code((string)$o['email']); return stamp_html((string)$o['email'], $SITE); } catch (Throwable $e) { return ''; } })(), true);
 }
 
 /* =================== public: new order =================== */
@@ -995,6 +1043,7 @@ switch ($action) {
     $o['remaining'] = max(0, $rem);
     $o['remaining_url'] = $rem > 0 && $o['paid'] > 0 ? paypal_link($rem, $o['id'], order_label($o) . ', remaining balance', $SITE) : '';
     unset($o['view_key']);
+    $o['review'] = review_row((string)$o['id']);
     try { if (filter_var((string)$o['email'], FILTER_VALIDATE_EMAIL)) { stamp_code((string)$o['email']); $o['stamps'] = stamp_card((string)$o['email']); $o['stamps']['per'] = STAMPS_PER_CARD; $o['stamps']['usd'] = STAMP_CARD_USD; } } catch (Throwable $e) {}
     $ps = db()->prepare('SELECT txn_id, amount, currency, payer, status, created FROM payments WHERE order_id = ? ORDER BY created'); $ps->execute([$o['id']]);
     $o['payments'] = array_map(function ($r) { $r['amount'] = (float)$r['amount']; $r['created'] = (int)$r['created']; return $r; }, $ps->fetchAll());
@@ -1088,10 +1137,16 @@ switch ($action) {
       $what = $sg !== '' ? "Your order is now at: $sg" : 'Update on your order';
       $mailed = send_mail((string)$o['email'], "$what · KeikoArts {$o['id']}",
         '<div style="font-family:Arial,sans-serif;color:#7a2846;font-size:14px"><p>Hi ' . h($cn) . ',</p><p><b>' . h($what) . '</b></p>' . ($note !== '' ? '<p style="background:#fff0f5;border-left:3px solid #f2628f;padding:10px 14px;border-radius:6px;white-space:pre-wrap">' . h($note) . '</p>' : '')
-        . '<p><a href="' . h($url) . '">See your order progress</a></p><p>— Keiko, KeikoArts</p></div>',
-        "Hi $cn,\n\n$what\n" . ($note !== '' ? "\n$note\n" : '') . "\nSee your order progress: $url\n\n— Keiko, KeikoArts", OWNER_EMAIL);
+        . '<p><a href="' . h($url) . '">See your order progress</a></p>' . ($status === 'done' ? '<p>Happy with your art? I would love a short review: <a href="' . h($url) . '#rv">leave a review</a> (it shows as "Verified order" on my site). ♡</p>' : '') . '<p>— Keiko, KeikoArts</p></div>',
+        "Hi $cn,\n\n$what\n" . ($note !== '' ? "\n$note\n" : '') . "\nSee your order progress: $url\n" . ($status === 'done' ? "\nHappy with your art? Leave a short review here: $url#rv\n" : '') . "\n— Keiko, KeikoArts", OWNER_EMAIL);
     }
     jout(200, ['status' => $status, 'mailed' => $mailed]);
+  }
+  case 'review_set': {   // approve (1), hide (0) or delete (-1) the verified review of an order
+    $o = order_row((string)($in['id'] ?? '')); $v = (int)($in['approved'] ?? 0);
+    if ($v === -1) db()->prepare('DELETE FROM reviews WHERE order_id = ?')->execute([$o['id']]);
+    else db()->prepare('UPDATE reviews SET approved = ? WHERE order_id = ?')->execute([$v ? 1 : 0, $o['id']]);
+    jout(200, ['review' => review_row((string)$o['id'])]);
   }
   case 'file': {
     $o = order_row((string)($in['id'] ?? ''));
