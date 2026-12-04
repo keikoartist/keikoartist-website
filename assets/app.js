@@ -229,7 +229,10 @@ function pkgSaving(i){
 function pickService(k){
   CART_MODE=false;EDIT_ID=null;svc=SERVICES[k]; svcName=k; cmOn=!!svc.quote;
   $('#shName').textContent=k;
-  {const st=slotTxt(k);$('#shMeta').textContent=(cmOn?'You name the price · 13% PayPal fee added':`From ${money(svc.from)} + 13% PayPal fee · done within 3 weeks`)+(st?' · '+st:'');}
+  {const st=slotTxt(k);$('#shMeta').textContent=(cmOn?'You name the price · 13% PayPal fee added':`From ${money(svc.from)} + 13% PayPal fee · done within 3 weeks`)+(st?' · '+st:'');
+   let nf=$('#shNotify');if(!nf){nf=document.createElement('p');nf.id='shNotify';nf.className='sh-notify';$('#shIntro').before(nf);}
+   const full=/Fully/.test(st)||(typeof SLOTS!=='undefined'&&!SLOTS.open);nf.hidden=!full;
+   if(full)nf.innerHTML=`${esc(k)} is fully booked right now. <button type="button" class="how-btn" data-notify="${esc(k)}">Get an email when a slot opens</button>`;}
   $('#shThumb').style.backgroundImage=`url("${svcThumb(k)}")`;
   $('#shIntro').textContent=cmOn?'Tell me your idea and name your price ♡':/VTuber|PNGTuber|Chibi|Pet/.test(k)?'Choose your options and tell me your idea ♡ No design yet? Describe your character and I design it with you.':'Choose your options and tell me your idea ♡';
   {const inc=(typeof DETAILS!=='undefined'&&DETAILS[k]&&DETAILS[k].includes)||[];$('#wygList').innerHTML=inc.map(x=>`<li>${esc(x)}</li>`).join('');$('#wyg').hidden=!inc.length;$('#wyg').open=false;}
@@ -1001,7 +1004,8 @@ if(nyOn()){const b=document.querySelector('#services .card.main [data-order="VTu
 const slotTxt=k=>{if(typeof SLOTS==='undefined'||!SLOTS.open||!SLOTS.per||!(k in SLOTS.per))return '';const n=SLOTS.per[k];return n>0?`${n} slot${n===1?'':'s'} left`:'Fully booked';};
 (function(){
   $$('.card').forEach(c=>{const h=c.querySelector('h3'),t=h&&slotTxt(h.textContent.trim());if(!t)return;
-    const e=document.createElement('span');e.className='slot-left'+(/Fully/.test(t)?' full':'');e.innerHTML='<i aria-hidden="true"></i>'+t;h.after(e);});
+    const e=document.createElement('span');e.className='slot-left'+(/Fully/.test(t)?' full':'');e.innerHTML='<i aria-hidden="true"></i>'+t;h.after(e);
+    if(/Fully/.test(t)){const nb=document.createElement('button');nb.type='button';nb.className='how-btn nt-btn';nb.dataset.notify=h.textContent.trim();nb.textContent='Notify me when a slot opens';e.after(nb);}});
   $$('#svcOpts label').forEach(l=>{const inp=document.getElementById(l.htmlFor),t=inp&&slotTxt(inp.value),sm=l.querySelector('small');if(t&&sm)sm.textContent+=' · '+t;});
 })();
 
@@ -1032,7 +1036,7 @@ const slotTxt=k=>{if(typeof SLOTS==='undefined'||!SLOTS.open||!SLOTS.per||!(k in
     w.onclick=()=>{const d=$('#queueDlg');if(!d)return;const its=j.items||[];
       $('#qdCols').innerHTML=(j.stages||[]).map(sg=>{const l=its.filter(x=>x.stage===sg);
         return `<div class="qd-col"><h4>${esc(sg)}<span>${l.length}</span></h4>${l.length?l.map(x=>`<div class="qd-it"><b>${esc(x.svc)}</b>${x.pkg?`<small>${esc(x.pkg)}</small><br>`:''}<small>Ordered ${esc(x.since)}</small></div>`).join(''):'<p class="qd-empty">—</p>'}</div>`;}).join('');
-      $('#qdFoot').innerHTML=(j.done30>0?`${j.done30} commission${j.done30>1?'s':''} delivered in the last 30 days. `:'')+`Every order is done within 3 weeks. <a href="#order" data-order style="color:var(--pink);font-weight:600">Get your spot in the queue</a>`;
+      $('#qdFoot').innerHTML=(j.done30>0?`${j.done30} commission${j.done30>1?'s':''} delivered in the last 30 days. `:'')+`Every order is done within 3 weeks. <a href="#order" data-order style="color:var(--pink);font-weight:600">Get your spot in the queue</a> · <button type="button" class="how-btn" data-notify="Any">Slot alerts by email</button>`;
       const a=$('#qdFoot a');if(a)a.addEventListener('click',()=>d.close());
       if(d.showModal)d.showModal();else d.setAttribute('open','');};}).catch(()=>{});
 })();
@@ -1040,6 +1044,21 @@ const slotTxt=k=>{if(typeof SLOTS==='undefined'||!SLOTS.open||!SLOTS.per||!(k in
 document.addEventListener('click',e=>{const b=e.target.closest('[data-how]');if(!b)return;e.preventDefault();const d=$('#howDlg'),v=$('#howVid');if(!d)return;
   if(d.showModal)d.showModal();else d.setAttribute('open','');try{v.currentTime=0;const pr=v.play();if(pr&&pr.catch)pr.catch(()=>{});}catch(_){}
   if(!d.dataset.w){d.dataset.w=1;d.addEventListener('close',()=>{try{v.pause();}catch(_){}});d.addEventListener('click',ev=>{if(ev.target===d)d.close();});}});
+// "Notify me when a slot opens": email alert, sent once when the service has free slots again (order-api.php a=notify / wait_check)
+document.addEventListener('click',e=>{const b=e.target.closest('[data-notify]');if(!b)return;e.preventDefault();const d=$('#notifyDlg');if(!d)return;
+  const sel=$('#ntSvc');if(!sel.options.length){sel.add(new Option('Any service','Any'));Object.keys((typeof SLOTS!=='undefined'&&SLOTS.per)||{}).forEach(k=>sel.add(new Option(k,k)));}
+  const v=b.dataset.notify||'Any';sel.value=[...sel.options].some(o=>o.value===v)?v:'Any';$('#ntMsg').textContent='';$('#ntForm').hidden=false;
+  const q=$('#queueDlg');if(q&&q.open)q.close();
+  if(d.showModal)d.showModal();else d.setAttribute('open','');setTimeout(()=>{try{$('#ntEmail').focus();}catch(_){}},60);});
+(function(){const f=$('#ntForm');if(!f)return;f.addEventListener('submit',async e=>{e.preventDefault();const em=$('#ntEmail').value.trim(),m=$('#ntMsg'),bt=$('#ntGo');
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){m.textContent='Please check your email address.';return;}
+  bt.disabled=true;m.textContent='Saving…';
+  try{const r=await fetch('order-api.php?a=notify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:em,svc:$('#ntSvc').value,_dryrun:/[?&]dryrun=1/.test(location.search)?1:0})});const j=await r.json();
+    if(!r.ok||!j.ok)throw new Error(j.error||'Please try again.');
+    f.hidden=true;m.innerHTML=`<b>You're on the list ♡</b><br>I email you once, as soon as a slot opens for ${esc(j.svc==='Any'?'any service':j.svc)}.${j.dry_run?' (test mode: nothing saved)':''}`;
+    try{if(window.kaStat)kaStat('notify');}catch(_){}
+  }catch(err){m.textContent=err.message||'Connection problem, please try again.';}
+  bt.disabled=false;});})();
 // "Chat with us" in the phone menu opens the chat
 document.addEventListener('click',e=>{const a=e.target.closest('.menu-chat');if(!a)return;e.preventDefault();$('#menu').classList.remove('open');const b=$('#kcBubble');if(b)b.click();});
 // the floating "Order now" button appears once the hero buttons are scrolled away
@@ -1135,6 +1154,7 @@ let seen=false;try{seen=!!localStorage.getItem(KEY+'-seen')}catch(_){seen=true}
   const xm=typeof SEASON!=='undefined'&&SEASON.christmas&&SEASON.orderBy&&SLOTS.open&&new Date()<new Date(SEASON.until)&&new Date()<=new Date(SEASON.orderBy+'T23:59:59+07:00');
   const st=SLOTS.open?'<span class="sb-main sb-cute"><img class="sb-emote" src="images/contact-emote.webp" alt="" width="244" height="258" decoding="async"><span class="sb-txt"><span class="sb-lbl">Commissions</span><b class="sb-open"><i class="sb-live" aria-hidden="true"></i>open</b></span></span>':'';
   if(st){b.innerHTML=st;b.classList.add('sb-split');}
+  if(!SLOTS.open){const nb=document.createElement('button');nb.type='button';nb.className='how-btn nt-btn';nb.dataset.notify='Any';nb.textContent='Notify me when commissions open';b.after(nb);}
   // hero badge shows only "Commissions open" (owner, Nov 2026); the Christmas deadline stays in the order form
   }})();
 (function(){const t=[...document.querySelectorAll('#start,footer')];if(!t.length||!('IntersectionObserver' in window))return;const on=new Set();const io=new IntersectionObserver(es=>{es.forEach(e=>e.isIntersecting?on.add(e.target):on.delete(e.target));document.body.classList.toggle('fab-off',on.size>0);});t.forEach(x=>io.observe(x));})();

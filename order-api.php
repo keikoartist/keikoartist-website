@@ -52,7 +52,7 @@ function fail(int $code, string $msg): void {
   jout($code, ['error' => $msg]);
 }
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST' && !in_array($_GET['a'] ?? '', ['pdf', 'pay', 'track', 'cartget', 'cartremind', 'queue', 'coupon', 'promo', 'reviews', 'dl'], true)) fail(405, 'POST only');   // GET only for the invoice PDF, pay and tracking links
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' && !in_array($_GET['a'] ?? '', ['pdf', 'pay', 'track', 'cartget', 'cartremind', 'queue', 'coupon', 'promo', 'reviews', 'dl', 'unwait'], true)) fail(405, 'POST only');   // GET only for the invoice PDF, pay and tracking links
 $hostHdr = strtolower($_SERVER['HTTP_HOST'] ?? '');
 $host = preg_replace('/:\d+$/', '', $hostHdr);
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
@@ -89,6 +89,7 @@ function db(): PDO {
   $pdo->exec('CREATE INDEX IF NOT EXISTS idx_pay_order ON payments(order_id)');
   $pdo->exec('CREATE TABLE IF NOT EXISTS carts(token TEXT PRIMARY KEY, email TEXT, items TEXT, total REAL, created INTEGER, reminded INTEGER DEFAULT 0, done INTEGER DEFAULT 0)');
   $pdo->exec('CREATE TABLE IF NOT EXISTS reviews(order_id TEXT PRIMARY KEY, name TEXT, stars INTEGER, text TEXT, service TEXT, created INTEGER, approved INTEGER DEFAULT 0)');   // verified reviews: only from a delivered order (tracking link)
+  $pdo->exec('CREATE TABLE IF NOT EXISTS waitlist(email TEXT, svc TEXT, token TEXT, created INTEGER, notified INTEGER DEFAULT 0, PRIMARY KEY(email, svc))');   // "Notify me when slots open"
   $pdo->exec('CREATE TABLE IF NOT EXISTS ipn_log(id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER, ok INTEGER, note TEXT)');
   return $pdo;
 }
@@ -639,6 +640,76 @@ function cart_mail_html(array $c, string $site, bool $reminder): array {
   $text = "$head\n\n$intro\n\n{$txt}Total incl. 13% PayPal fee: " . money2((float)$c['total']) . "\n\nOpen my cart: $url\n\nQuestions? Reply to this email or message me on Discord: " . DISCORD_USER . "\n\n" . ($reminder ? 'This was the only reminder.' : 'I send one reminder tomorrow, nothing else.') . " Your email is deleted after 14 days.\n\n— Keiko, KeikoArts";
   return [$reminder ? 'Your KeikoArts cart is waiting ♡' : 'Your KeikoArts cart', $html, $text];
 }
+/* =================== slot alerts: "Notify me when slots open" (owner, 4 Dec 2026) ===================
+   Sign-up stores email + service ("Any" = any service). When a service goes from fully booked / closed to open
+   (SLOTS in index.html -> prices.json _status), everyone waiting for it gets ONE email. Checked by the cartremind tick. */
+function slot_avail(): array {   // service => slots available now (and '_open')
+  $P = json_decode((string)@file_get_contents(__DIR__ . '/prices.json'), true) ?: []; $st = $P['_status'] ?? [];
+  $open = !empty($st['open']); $out = ['_open' => $open];
+  foreach ((array)($st['slots'] ?? []) as $k => $n) $out[(string)$k] = $open && (int)$n > 0;
+  return $out;
+}
+function wait_mail(array $r, string $site, bool $confirm): array {
+  $svc = $r['svc'] === 'Any' ? 'commissions' : $r['svc'];
+  $un = $site . 'order-api.php?a=unwait&t=' . $r['token'];
+  $go = $site . ($r['svc'] === 'Any' ? '?ref=waitlist#services' : '?ref=waitlist&order=' . rawurlencode($r['svc']));
+  if ($confirm) {
+    $subj = "You're on the list ♡ · KeikoArts";
+    $msg = "Thank you! I will email you once, as soon as a slot opens for <b>" . h($svc) . "</b>.";
+    $txt = "Thank you! I will email you once, as soon as a slot opens for $svc.";
+  } else {
+    $subj = "A slot is open: $svc · KeikoArts";
+    $msg = "Good news: a slot just opened for <b>" . h($svc) . "</b>. Slots go fast, so if you want it, order now:";
+    $txt = "Good news: a slot just opened for $svc. Slots go fast, so if you want it, order now:";
+  }
+  $html = '<div style="font-family:Arial,sans-serif;color:#7a2846;font-size:14px;line-height:1.5"><p>Hi there,</p><p>' . $msg . '</p>'
+    . (!$confirm ? '<p><a href="' . h($go) . '" style="display:inline-block;background:#c93a6a;color:#fff;font-weight:bold;text-decoration:none;padding:11px 22px;border-radius:999px">Order now</a></p>' : '<p>Questions meanwhile? <a href="' . DISCORD_USER . '">Join my Discord</a>.</p>')
+    . '<p>— Keiko, KeikoArts</p><p style="font-size:12px;color:#a8607a">You asked for this alert on keikoartist.com. <a href="' . h($un) . '" style="color:#a8607a">Stop these emails</a></p></div>';
+  $text = "Hi there,\n\n$txt\n" . (!$confirm ? "$go\n" : '') . "\n— Keiko, KeikoArts\n\nStop these emails: $un";
+  return [$subj, $html, $text];
+}
+function wait_check(string $site): int {   // notify waiting people for every service that just became available
+  $f = data_dir() . '/slot-state.json'; $now = slot_avail();
+  $prev = json_decode((string)@file_get_contents($f), true); @file_put_contents($f, json_encode($now));
+  if (!is_array($prev)) return 0;   // first run: remember the state only
+  $opened = [];
+  foreach ($now as $k => $v) if ($k !== '_open' && $v && empty($prev[$k])) $opened[] = $k;
+  if ($now['_open'] && empty($prev['_open'])) $opened[] = 'Any';
+  if ($opened && !in_array('Any', $opened, true)) $opened[] = 'Any';
+  if (!$opened) return 0;
+  $n = 0; $db = db();
+  $in = implode(',', array_fill(0, count($opened), '?'));
+  $st = $db->prepare("SELECT * FROM waitlist WHERE notified = 0 AND svc IN ($in) LIMIT 200"); $st->execute($opened);
+  foreach ($st->fetchAll() as $r) {
+    $db->prepare('UPDATE waitlist SET notified = ? WHERE email = ? AND svc = ?')->execute([time(), $r['email'], $r['svc']]);
+    [$a, $b, $c] = wait_mail($r, $site, false); if (send_mail((string)$r['email'], $a, $b, $c, OWNER_EMAIL)) $n++;
+  }
+  return $n;
+}
+if (($_GET['a'] ?? '') === 'notify') {
+  rate_limit('notify:' . client_ip(), 8, 3600);
+  $in = json_decode((string)file_get_contents('php://input', false, null, 0, 4000), true);
+  if (!is_array($in)) fail(400, 'bad request');
+  $email = trim((string)($in['email'] ?? '')); $svc = clean((string)($in['svc'] ?? 'Any'), 40);
+  if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 120) fail(400, 'Please check your email address.');
+  $av = slot_avail(); if ($svc !== 'Any' && !array_key_exists($svc, $av)) $svc = 'Any';
+  if (!empty($in['_dryrun'])) jout(200, ['saved' => false, 'dry_run' => true, 'svc' => $svc]);
+  $db = db(); $old = $db->prepare('SELECT * FROM waitlist WHERE email = ? AND svc = ?'); $old->execute([$email, $svc]); $row = $old->fetch();
+  if ($row && !(int)$row['notified']) jout(200, ['saved' => true, 'svc' => $svc, 'again' => true]);
+  $row = ['email' => $email, 'svc' => $svc, 'token' => bin2hex(random_bytes(12))];
+  $db->prepare('INSERT OR REPLACE INTO waitlist(email, svc, token, created, notified) VALUES(?,?,?,?,0)')->execute([$email, $svc, $row['token'], time()]);
+  $cnt = (int)$db->query('SELECT COUNT(*) FROM waitlist WHERE notified = 0')->fetchColumn();
+  if ($hook = discord_hook($cfg)) discord_post($hook, ['content' => "🔔 Slot alert sign-up for **$svc** (waiting now: $cnt). They get one email when a slot opens: raise the number in SLOTS or open commissions."]);
+  [$a, $b, $c] = wait_mail($row, $SITE, true); $mailed = send_mail($email, $a, $b, $c, OWNER_EMAIL);
+  jout(200, ['saved' => true, 'svc' => $svc, 'mailed' => $mailed]);
+}
+if (($_GET['a'] ?? '') === 'unwait') {
+  rate_limit('unwait:' . client_ip(), 30, 3600);
+  $t = (string)($_GET['t'] ?? '');
+  if (preg_match('/^[a-f0-9]{24}$/', $t)) db()->prepare('DELETE FROM waitlist WHERE token = ?')->execute([$t]);
+  page('Slot alerts stopped', '<h1>Done ♡</h1><p>You will not get slot alerts any more.</p>', true);
+}
+
 if (($_GET['a'] ?? '') === 'cartsave') {
   rate_limit('cartsave:' . client_ip(), 6, 3600);
   $in = json_decode((string)file_get_contents('php://input', false, null, 0, 40000), true);
@@ -689,7 +760,8 @@ if (($_GET['a'] ?? '') === 'cartremind') {   // run every 15 minutes by chat-rem
     [$subj, $html, $text] = cart_mail_html($c, $SITE, true);
     if (send_mail((string)$c['email'], $subj, $html, $text, OWNER_EMAIL)) $n++;
   }
-  jout(200, ['reminded' => $n]);
+  $w = 0; try { $w = wait_check($SITE); } catch (Throwable $e) { error_log('waitlist: ' . $e->getMessage()); }
+  jout(200, ['reminded' => $n, 'slot_alerts' => $w]);
 }
 
 /* =================== automatic posts in Keiko's OWN Discord server (announcements channel) =================== */
