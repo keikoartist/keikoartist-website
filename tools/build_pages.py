@@ -170,6 +170,7 @@ NAV_ICON = {
     '/vtuber-portfolio/': _mi('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="m4 18 5-5 4 4 3-3 4 4"/>'),
 }
 FOOT = [('/custom-vtuber-model/', 'Custom VTuber Model'), ('/live2d-rigging/', 'Live2D Rigging'), ('/custom-pngtuber-model/', 'Custom PNGTuber Model'), ('/custom-twitch-emotes/', 'Custom Twitch Emotes'),
+        ('/vtuber-debut-package/', 'VTuber Debut Package'), ('/vtuber-stream-overlay/', 'Stream Overlay'), ('/custom-vtuber-logo/', 'VTuber Logo'), ('/custom-vtuber-pfp/', 'Custom PFP'),
         ('/vtuber-pricing/', 'VTuber Pricing'), ('/vtuber-portfolio/', 'VTuber Portfolio'), ('/vtuber-model-cost/', 'VTuber Model Cost'), ('/how-to-commission-a-vtuber-model/', 'How to Commission'), ('/live2d-vs-pngtuber/', 'Live2D vs PNGTuber'), ('/#faq', 'FAQ'), ('/#tos', 'Terms of Service'), ('/#privacy', 'Privacy')]
 
 def og_jpg(name):
@@ -439,7 +440,7 @@ def rigging():
     <p class="note">More in the <a href="/vtuber-portfolio/">portfolio</a>.</p>
   </div></section>
 {related("/live2d-rigging/")}
-{cta("Bring your art to life", "Send your PSD and get your invoice by email.", "VTuber", "Order Live2D rigging")}'''
+{cta("Bring your art to life", "Send your PSD and see your total before you pay.", "VTuber", "Order Live2D rigging")}'''
     faq = [
         ('How much does Live2D rigging cost?', f'Rig only costs {money(vp["Bust · Rig only"])} for a bust, {money(vp["Half body · Rig only"])} for half body and {money(vp["Full body · Rig only"])} for full body. Extra expressions or toggles are +{money(vadd["Extra expression / toggle"])} each and VBridger is +{money(vadd["VBridger"])}.'),
         ('What do I need to send?', 'A layered PSD of your character, with the parts on separate layers so they can move. Attach it in the order form or paste a link.'),
@@ -502,7 +503,7 @@ def pngtuber():
     </ol>
   </div></section>
 {related("/custom-pngtuber-model/")}
-{cta("Start streaming with your own PNGTuber", "Send your idea and get your invoice by email.", "PNGTuber", "Start your PNGTuber")}'''
+{cta("Start streaming with your own PNGTuber", "Send your idea and see your total before you pay.", "PNGTuber", "Start your PNGTuber")}'''
     faq = [
         ('How much does a custom PNGTuber cost?', f'{e(pk["Bust-up"][0])} is {money(pk["Bust-up"][1])} and {e(pk["Thigh-up / full body"][0])} is {money(pk["Thigh-up / full body"][1])}. Extra expressions are +{money(P["addons"][0][1])} each; props and accessories are included.'),
         ('Which apps can I use it with?', 'You get transparent PNGs that are ready for PNGTuber Plus or Veadotube.'),
@@ -567,7 +568,7 @@ def emotes():
     </ol>
   </div></section>
 {related("/custom-twitch-emotes/")}
-{cta("Give your chat its own emotes", "Send your list of expressions and get your invoice by email.", "Emotes", "Order your emotes")}"""
+{cta("Give your chat its own emotes", "Send your list of expressions and see your total before you pay.", "Emotes", "Order your emotes")}"""
     faq = [
         ('How much do custom Twitch emotes cost?', f'Static emotes are {money(pk["Static emote"])} each and animated emotes are {money(pk["Animated emote"])} each. A sub badge set (3 badges) is +{money(ad["Sub badge set (3)"])}. A 13% PayPal fee is added on the invoice.'),
         ('What sizes and files do I get?', 'Transparent PNG files for static emotes and GIF files for animated emotes, in 112, 56 and 28 px. Twitch-ready resizing is included.'),
@@ -579,6 +580,105 @@ def emotes():
     desc = f'Custom Twitch emotes of your character or VTuber: static {money(pk["Static emote"])} and animated {money(pk["Animated emote"])} per emote, in Twitch and Discord sizes. Sub badges available.'
     return page('custom-twitch-emotes', 'Custom Twitch Emotes Commission | KeikoArts', desc, 'Custom Twitch Emotes', 'Custom Twitch Emotes',
                 body, faq, hero, 'Emotes', service_ld('Custom Twitch emotes', SITE + 'custom-twitch-emotes/', desc, E['from']))
+
+
+# ---------------------------------------------------------------- 3c. one landing page per smaller service (for search), all facts from SERVICES / DETAILS / GALLERY
+SVC_PAGES = [
+    # slug, service key, H1, title, eyebrow, extra lead sentence, search-style extra FAQ (question, answer)
+    ('vtuber-debut-package', 'VTuber Packages', 'VTuber Debut Packages', 'VTuber Debut Package: Model, Emotes, Overlay | KeikoArts', 'Debut bundle',
+     'Model, rig, emotes and stream assets drawn in one matching style, so your debut looks complete from the first stream.',
+     ('Is a debut package cheaper than ordering each item?', 'The Debut and Full Debut packages cost less than ordering the same items one by one; the order form shows the saving for each package. The Starter package adds 3 emotes and a PFP to a bust-up model.')),
+    ('chibi-vtuber-model', 'Chibi VTuber', 'Chibi VTuber Model', 'Chibi VTuber Model Commission | KeikoArts', 'Chibi commission',
+     'A small, round, extra-cute version of your character, drawn in layers so it can be rigged.',
+     ('Can a chibi model be rigged in Live2D?', 'Yes. The chibi art comes in separate layers, ready to rig. Rigging can be added through the VTuber rigging service.')),
+    ('vtuber-pet', 'VTuber Pet', 'VTuber Pet & Mascot', 'VTuber Pet and Mascot Commission | KeikoArts', 'Pet & mascot commission',
+     'A companion that sits next to your model on stream, as art only or rigged for VTube Studio.',
+     ('Can the pet move with my model?', 'Yes. Choose "Pet art + rig" and the pet is rigged for VTube Studio, so it moves on stream next to your model.')),
+    ('custom-vtuber-pfp', 'Custom PFP', 'Custom VTuber PFP', 'Custom VTuber PFP and Profile Picture | KeikoArts', 'Profile picture commission',
+     'One picture of your character to use on Twitch, YouTube, X, Discord and everywhere else.',
+     ('What size is the profile picture?', 'You receive a high-resolution PNG that works as a round or square avatar on Twitch, YouTube, X and Discord.')),
+    ('vtuber-twitch-banner', 'Banner', 'VTuber Eye & Mouth Banner', 'VTuber Eye Banner and Mouth Banner Commission | KeikoArts', 'Banner commission',
+     'A wide close-up of your character\'s eyes or smile, for your channel header, panels or socials.',
+     ('Can the banner be animated?', 'Yes. Simple and advanced animation are add-ons in the order form, for example blinking eyes or glowing light.')),
+    ('custom-vtuber-logo', 'VTuber Logo', 'Custom VTuber Logo', 'Custom VTuber Logo Commission | KeikoArts', 'Logo commission',
+     'Your name as lettering that fits your character, for stream screens, thumbnails and socials.',
+     ('Do I get a transparent logo?', 'Yes. The logo comes as a transparent PNG so you can place it on screens, thumbnails and videos.')),
+    ('vtuber-stream-overlay', 'Stream Overlay', 'VTuber Stream Overlay', 'VTuber Stream Overlay and Screens Commission | KeikoArts', 'Overlay commission',
+     'Starting Soon, Be Right Back and Ending screens, or a full pack with game and chatting layouts and 6 panels.',
+     ('Does the overlay work in OBS and Streamlabs?', 'Yes. You receive PNG files sized for OBS and Streamlabs; animated loops come as video files when you add the animation option.')),
+    ('vtuber-stream-background', 'Background', 'Custom VTuber Stream Background', 'Custom VTuber Stream Background Commission | KeikoArts', 'Background commission',
+     'An original room or scene behind your model, drawn for your channel\'s mood and colors.',
+     ('What resolution is the background?', 'One scene at 1920×1080, static PNG or a looping animated version (MP4/WebM).')),
+]
+SVC_URL = {k: '/' + s + '/' for s, k, *_ in SVC_PAGES}
+SVC_DESC = {   # search descriptions, 130-165 characters; prices and times filled in from SERVICES
+    'vtuber-debut-package': 'VTuber debut packages from {low}: Live2D model, rig, emotes, PFP, background and overlay in one matching style. Order online in minutes.',
+    'chibi-vtuber-model': 'Custom chibi VTuber model art from {low}: full body, 3 expressions, layered and ready to rig. About {eta}. Order online, total shown first.',
+    'vtuber-pet': 'Custom VTuber pet and mascot from {low}: layered art or rigged for VTube Studio, to sit next to your model on stream. About {eta}.',
+    'custom-vtuber-pfp': 'Custom VTuber PFP from {low}: headshot, bust or half body of your character for Twitch, YouTube, X and Discord. Ready in about {eta}.',
+    'vtuber-twitch-banner': 'VTuber eye banner and mouth banner from {low}: 3:1 close-up of your character, day or night lighting, optional animation. About {eta}.',
+    'custom-vtuber-logo': 'Custom VTuber logo from {low}: name lettering that fits your character, transparent PNG, optional icon and animation. About {eta}.',
+    'vtuber-stream-overlay': 'VTuber stream overlay from {low}: Starting Soon, BRB and Ending screens, or a full pack with panels, for OBS and Streamlabs. About {eta}.',
+    'vtuber-stream-background': 'Custom VTuber stream background from {low}: an original 1920×1080 scene, static or looping animation, drawn for your channel. About {eta}.',
+}
+
+def svc_page(slug, key, h1, title, eyebrow, lead2, faq_x):
+    S = SERVICES[key]; D = DETAILS[key]; imgs = [x for x in GALLERY.get(key, []) if os.path.exists(os.path.join(ROOT, 'images', x + '.webp'))]
+    low = S.get('from') or min(p[1] for p in S['packages'])
+    hero = next((x for x in imgs if 'animated' not in x), imgs[0])
+    pk = S['packages']
+    facts = f'<span>From <b>{money(low)}</b></span><span>About <b>{e(S["eta"])}</b></span><span><b>{len(pk)}</b> option{"s" if len(pk) > 1 else ""}</span>'
+    order = '/?order=' + key.replace(' ', '%20')
+    body = f"""  <section class="wrap phero">
+    <div>
+      <p class="eyebrow">{e(eyebrow)}</p>
+      <h1 class="serif">{e(h1)}</h1>
+      <p class="lead">{e(D["about"])} {e(lead2)}</p>
+      <div class="btns"><a class="btn btn-pink arrow" rel="nofollow" href="{order}">Order now</a><a class="btn btn-ghost" href="/vtuber-pricing/">See all prices</a></div>
+      <div class="facts">{facts}</div>
+    </div>
+    <figure>{img(hero, eager=True)}</figure>
+  </section>
+
+  <section class="sec"><div class="wrap">
+    <h2>{e(h1)} prices</h2>
+    {svc_table(key)}
+    {addons_line(key)}
+    <p class="note">{e(D.get("notes", ""))} Your total, with the 13% PayPal fee, is shown in the order form before you pay.</p>
+  </div></section>
+
+  <section class="sec"><div class="wrap">
+    <h2>What you get</h2>
+    <div class="grid">{"".join(f'<div class="box"><p>{e(x)}</p></div>' for x in D["includes"])}</div>
+  </div></section>
+
+  <section class="sec"><div class="wrap">
+    <h2>Examples</h2>
+    <div class="gallery">{"".join(fig(x, CAPTION.get(x, h1), wide=img_size(x)[0] > 1.4 * img_size(x)[1]) for x in imgs)}</div>
+    <p class="note">More work in the <a href="/vtuber-portfolio/">portfolio</a>.</p>
+  </div></section>
+
+  <section class="sec"><div class="wrap">
+    <h2>How ordering works</h2>
+    <ol class="steps">
+      <li><b>Send the order form</b><span>Pick your option and add-ons, describe your idea and attach references. No design yet? Describe it and I design it with you.</span></li>
+      <li><b>Order and pay</b><span>Your total is shown before you pay. {e(PAY)}</span></li>
+      <li><b>Sketch, then the final art</b><span>You see the sketch first and get updates at every stage, with a tracking page for your order.</span></li>
+      <li><b>Files by email</b><span>The final files come by email, ready to use.</span></li>
+    </ol>
+  </div></section>
+{related(SVC_URL[key])}
+{cta("Ready to order?", "Send your idea and see your total before you pay. Questions first? Ask on Discord, it's free.", key, "Order now")}"""
+    com = next((a[1] for a in S['addons'] if a[0].startswith('Commercial')), 30)
+    faq = [
+        ((f'How much do {h1} cost?' if h1.endswith('s') else f'How much does a {h1} cost?'), f'{"; ".join(p[0] + " " + money(p[1]) for p in pk)}. Add-ons: {", ".join(a[0] + " +" + money(a[1]) for a in S["addons"])}. A 13% PayPal fee is added on every invoice.'),
+        (f'How long does it take?', f'About {e(S["eta"])}, and every commission is done within 3 weeks at most. Rush delivery (+25%) is available in the order form.'),
+        faq_x,
+        ('Can I use it on monetized streams?', f'Yes. Personal use, streaming, monetized videos and social media are always included. Merch / commercial rights are a +{money(com)} add-on.'),
+        ('How do I order and pay?', 'Use the order form on keikoartist.com: choose your options, describe your idea and pay with PayPal (card or PayPal balance). Questions before ordering are free on Discord or in the website chat.'),
+    ]
+    desc = SVC_DESC[slug].format(low=money(low), eta=S['eta'])
+    return page(slug, title, desc, h1, h1, body, faq, hero, key, service_ld(h1, SITE + slug + '/', desc, low))
 
 # ---------------------------------------------------------------- 4. portfolio
 # style tags for the portfolio's "By style" filter (chosen by looking at each piece)
@@ -670,7 +770,7 @@ def portfolio():
             f'    <div class="wgrid" id="wgrid">{"".join(cards)}</div>\n  </div></section>\n'
             f'  <script>{filter_js}</script>\n'
             + related("/vtuber-portfolio/") + '\n'
-            + cta("Want something like this?", "Tell me your idea and get your invoice by email.", "", "Start a project"))
+            + cta("Want something like this?", "Tell me your idea and see your total before you pay.", "", "Start a project"))
     faq = [
         ('Who made these artworks?', 'Team Keiko: Keiko (artist), Zhopio (illustrator) and Tomy (rigger). Every piece here is original work, drawn from scratch.'),
         ('Can I order something in a similar style?', 'Yes. Mention the piece you like in the order form, and attach it as a reference if you want.'),
@@ -686,7 +786,7 @@ def portfolio():
 # ---------------------------------------------------------------- 5. pricing
 def pricing():
     slug = lambda n: re.sub(r'[^a-z0-9]+', '-', n.lower()).strip('-')
-    pages = {'VTuber': '/custom-vtuber-model/', 'PNGTuber': '/custom-pngtuber-model/', 'Emotes': '/custom-twitch-emotes/'}
+    pages = {'VTuber': '/custom-vtuber-model/', 'PNGTuber': '/custom-pngtuber-model/', 'Emotes': '/custom-twitch-emotes/', **SVC_URL}
     order = ['VTuber', 'VTuber Packages', 'PNGTuber', 'Chibi VTuber', 'VTuber Pet', 'Emotes', 'Custom PFP', 'Banner', 'VTuber Logo', 'Stream Overlay', 'Background']
     opt_help = {'Art only': 'Layered PSD, ready to rig', 'Art + Rig': 'Moving Live2D model + VTube Studio file', 'Rig only': 'You send your PSD, I rig it'}
 
@@ -1188,6 +1288,7 @@ PAGES = {'custom-vtuber-model': custom_vtuber, 'live2d-rigging': rigging, 'custo
          'vtuber-portfolio': portfolio, 'vtuber-pricing': pricing,
          'vtuber-model-cost': guide_cost, 'how-to-commission-a-vtuber-model': guide_howto, 'live2d-vs-pngtuber': guide_compare, 'how-to-become-a-vtuber': guide_start,
          'vtuber-debut-checklist': guide_debut, 'vtube-studio-setup': guide_vts}
+for _s in SVC_PAGES: PAGES[_s[0]] = (lambda a=_s: svc_page(*a))
 if XMAS_ON: PAGES['christmas'] = guide_xmas
 for slug_, fn in PAGES.items():
     os.makedirs(os.path.join(ROOT, slug_), exist_ok=True)
@@ -1237,7 +1338,7 @@ llms = f"""# KeikoArts (keikoartist.com)
 - [Live2D rigging]({SITE}live2d-rigging/): rig only for your own art, VTube Studio file, showcase videos
 - [Custom PNGTuber]({SITE}custom-pngtuber-model/)
 - [Custom Twitch emotes]({SITE}custom-twitch-emotes/)
-- [Portfolio]({SITE}vtuber-portfolio/)
+{''.join(f'- [{_s[2]}]({SITE}{_s[0]}/)' + chr(10) for _s in SVC_PAGES)}- [Portfolio]({SITE}vtuber-portfolio/)
 - [All prices]({SITE}vtuber-pricing/)
 - [How much does a VTuber model cost?]({SITE}vtuber-model-cost/)
 - [How to commission a VTuber model]({SITE}how-to-commission-a-vtuber-model/)
