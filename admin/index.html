@@ -583,6 +583,12 @@ async function openOrder(id){
     try{const blob=await oapi({action:'pdf',id,total:totVal()},true);const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=id+'.pdf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),8000);pdfB.textContent='Downloaded ✓';}
     catch(e){pdfB.textContent='📄 Download PDF';if(e.message!=='login')alert('The PDF could not be made. Please try again.');}
     pdfB.disabled=false;setTimeout(()=>pdfB.textContent='📄 Download PDF',2500);};
+  // order brief only (details + reference pictures), no prices: for the artist / rigger
+  const brB=el('button','btn ghost small','📝 Download brief');brB.type='button';brB.title='Order brief as PDF: details and the client\'s reference images, without prices';
+  brB.onclick=async()=>{brB.disabled=true;brB.textContent='Making brief…';
+    try{const blob=await oapi({action:'brief',id},true);const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=id+'-brief.pdf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),8000);brB.textContent='Brief downloaded ✓';}
+    catch(e){if(e.message!=='login')alert('The brief could not be made. Please try again.');}
+    brB.disabled=false;setTimeout(()=>brB.textContent='📝 Download brief',2500);};
   const dcB=el('button','btn ghost small','📤 Send PDF to Discord');dcB.type='button';
   dcB.onclick=async()=>{dcB.disabled=true;dcB.textContent='Sending…';
     try{await oapi({action:'discord',id,total:totVal()});dcB.textContent='Sent to Discord ✓';}
@@ -615,7 +621,7 @@ async function openOrder(id){
   gm.onclick=async()=>{const w=window.open('','_blank');try{const m=await invMsg();const u='https://mail.google.com/mail/?view=cm&fs=1&to='+encodeURIComponent(o.email)+'&su='+encodeURIComponent(m.subject)+'&body='+encodeURIComponent(m.body);if(w)w.location.href=u;else location.href=u;}catch(e){if(w)w.close();if(e.message!=='login')alert(e.message);}};
   const cp=el('button','btn ghost small','📋 Copy message');cp.type='button';
   cp.onclick=async()=>{try{const m=await invMsg();try{await navigator.clipboard.writeText(m.body);cp.textContent='Copied ✓';}catch(_){prompt('Invoice message',m.body);}setTimeout(()=>cp.textContent='📋 Copy message',2500);}catch(e){if(e.message!=='login')alert(e.message);}};
-  links.append(tl,tot,snd,gm,cp,pdfB,dcB);mc.appendChild(links);
+  links.append(tl,tot,snd,gm,cp,pdfB,brB,dcB);mc.appendChild(links);
   // client
   const cc=el('div','card');cc.appendChild(el('h3',null,'Client'));const dl=el('dl','kv');
   kvRow(dl,'Name',o.name);kvRow(dl,'Social',o.discord);kvRow(dl,'Email',o.email,o.email?'mailto:'+o.email+'?subject='+encodeURIComponent('Your KeikoArts order '+o.id):null);

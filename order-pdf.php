@@ -56,7 +56,7 @@ function ka_pdf_img(string $p): ?array {
   return $ok ? [$tmp, $nw, $nh, true] : null;
 }
 
-function ka_order_pdf(array $o, $newTotal = null): string {
+function ka_order_pdf(array $o, $newTotal = null, bool $brief = false): string {   // $brief: order brief only (details + reference images), no invoice or payment
   $f      = json_decode((string)($o['fields'] ?? ''), true) ?: [];
   $files  = json_decode((string)($o['files'] ?? ''), true) ?: [];
   $custom = ($o['kind'] ?? '') === 'custom';
@@ -85,7 +85,7 @@ function ka_order_pdf(array $o, $newTotal = null): string {
   $pdf->SetMargins(16, 14, 16);
   $pdf->SetAutoPageBreak(true, 18);
   $pdf->AliasNbPages();
-  $pdf->SetTitle('KeikoArts invoice ' . $id, true);
+  $pdf->SetTitle('KeikoArts ' . ($brief ? 'brief ' : 'invoice ') . $id, true);
   $pdf->SetAuthor('KeikoArts', true);
   $pdf->SetCreator('keikoartist.com', true);
   $pdf->AddPage();
@@ -98,23 +98,25 @@ function ka_order_pdf(array $o, $newTotal = null): string {
   $pdf->SetXY(16, 8); $pdf->SetFont('Helvetica', 'B', 24); $color($pink); $pdf->Cell(100, 11, 'KeikoArts');
   $pdf->SetXY(16, 19.5); $pdf->SetFont('Helvetica', '', 9.5); $color($muted); $pdf->Cell(100, 5, 'Illustration & Live2D Studio');
   $pdf->SetXY(16, 24.5); $pdf->Cell(100, 5, 'keikoartist.com  ' . KA_DOT . '  keikoarts22@gmail.com');
-  $pdf->SetXY(104, 8); $pdf->SetFont('Helvetica', 'B', 20); $color($ink); $pdf->Cell(90, 11, 'INVOICE', 0, 0, 'R');
+  $pdf->SetXY(104, 8); $pdf->SetFont('Helvetica', 'B', 20); $color($ink); $pdf->Cell(90, 11, $brief ? 'ORDER BRIEF' : 'INVOICE', 0, 0, 'R');
   $pdf->SetXY(104, 19.5); $pdf->SetFont('Helvetica', '', 9.5); $color($muted); $pdf->Cell(90, 5, 'No. ' . $T($id), 0, 0, 'R');
   $pdf->SetXY(104, 24.5); $pdf->Cell(90, 5, 'Date: ' . date('M j, Y', $created), 0, 0, 'R');
 
   // ---- billed to + amount due ----
   $y = 42;
-  $pdf->SetXY(16, $y); $pdf->SetFont('Helvetica', 'B', 8); $color($muted); $pdf->Cell(90, 4, 'BILLED TO');
+  $pdf->SetXY(16, $y); $pdf->SetFont('Helvetica', 'B', 8); $color($muted); $pdf->Cell(90, 4, $brief ? 'CLIENT' : 'BILLED TO');
   $pdf->SetXY(16, $y + 5); $pdf->SetFont('Helvetica', 'B', 12.5); $color($ink); $pdf->MultiCell(96, 6, $T(($o['name'] ?? '') ?: 'Client'), 0, 'L');
   $pdf->SetFont('Helvetica', '', 9.5); $color($muted);
   if (($o['discord'] ?? '') !== '') { $pdf->SetX(16); $pdf->Cell(96, 5, 'Social: ' . $T($o['discord']), 0, 1); }
   if (($o['email'] ?? '') !== '')   { $pdf->SetX(16); $pdf->Cell(96, 5, 'Email: ' . $T($o['email']), 0, 1); }
   $leftEnd = $pdf->GetY();
   $pdf->SetFillColor(255, 244, 248); $pdf->SetDrawColor($line[0], $line[1], $line[2]); $pdf->SetLineWidth(0.4);
+  if (!$brief) {
   $pdf->Rect(120, $y - 2, 74, 26, 'DF');
   $pdf->SetXY(124, $y + 1); $pdf->SetFont('Helvetica', 'B', 8); $color($muted); $pdf->Cell(66, 4, $due < $total ? 'AMOUNT DUE NOW' : 'TOTAL DUE');
   $pdf->SetXY(124, $y + 6); $pdf->SetFont('Helvetica', 'B', 20); $color($pink); $pdf->Cell(66, 10, ka_money($due) . ' USD');
   $pdf->SetXY(124, $y + 16.5); $pdf->SetFont('Helvetica', '', 8.5); $color($muted); $pdf->Cell(66, 4, 'Pay with PayPal  ' . KA_DOT . '  ' . $planLbl);
+  }
   $pdf->SetY(max($leftEnd, $y + 24) + 1);
 
   $section = function ($n, $title, $need = 30) use ($pdf, $color, $pink, $ink, $line) {
@@ -163,6 +165,7 @@ function ka_order_pdf(array $o, $newTotal = null): string {
     $pdf->SetX(16); $pdf->Cell(178, 2.2, '', 'LBR', 1, 'L', true);
   }
 
+  if (!$brief) {
   // ---- 2. invoice ----
   $section('2', 'Invoice', 34);
   $pdf->SetFillColor(255, 240, 246); $pdf->SetFont('Helvetica', 'B', 8.5); $color($muted);
@@ -211,6 +214,7 @@ function ka_order_pdf(array $o, $newTotal = null): string {
   if ($lost) { $pdf->Ln(1); $pdf->SetX(16); $pdf->SetFont('Helvetica', 'I', 8); $pdf->MultiCell(178, 4.2, 'Some characters (for example non-Latin text) cannot be shown in this PDF and appear as "?".', 0, 'L'); }
   $pdf->Ln(3);
   $pdf->SetX(16); $pdf->SetFont('Helvetica', 'B', 11); $color($pink); $pdf->Cell(178, 6, 'Thank you for choosing KeikoArts!', 0, 1, 'C');
+  }
 
   // ---- 4. reference images (the pictures the client uploaded with the order, so the brief is complete in one file) ----
   $imgs = [];
@@ -221,7 +225,8 @@ function ka_order_pdf(array $o, $newTotal = null): string {
     if (is_file($p)) $imgs[] = [$p, preg_replace('/^\d+-/', '', $nm)];
   }
   if ($imgs) {
-    $pdf->AddPage(); $section('4', 'Reference images (' . count($imgs) . ')', 20);
+    if (!$brief) $pdf->AddPage();
+    $section($brief ? '2' : '4', 'Reference images (' . count($imgs) . ')', 60);
     foreach ($imgs as [$p, $nm]) {
       $im = ka_pdf_img($p); if (!$im) continue;
       [$jp, $iw, $ih, $temp] = $im;

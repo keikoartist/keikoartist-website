@@ -332,7 +332,7 @@ function pay_amount(array $o, $total = null): float {
   $k = ($o['kind'] ?? '') === 'custom' ? 1 : (strpos($plan, '50/50') !== false ? 0.5 : (preg_match('/3x|3×/iu', $plan) ? 1 / 3 : 1));
   return $t > 0 ? ceil(round($t * $k * 100, 6)) / 100 : 0.0;
 }
-function order_pdf(array $o, $newTotal = null): string { require_once __DIR__ . '/order-pdf.php'; return ka_order_pdf($o, $newTotal); }
+function order_pdf(array $o, $newTotal = null, bool $brief = false): string { require_once __DIR__ . '/order-pdf.php'; return ka_order_pdf($o, $newTotal, $brief); }
 /* posts an order to Keiko's Discord: summary + the PDF (brief, invoice, Pay with PayPal link) + reference images. Returns the HTTP code. */
 function discord_order(array $cfg, array $o, $newTotal = null, bool $resend = false): int {
   $hook = discord_hook($cfg);
@@ -1005,6 +1005,12 @@ switch ($action) {
     $amt = round((float)($in['amount'] ?? 0), 2); if ($amt < 1 || $amt > 100000) fail(400, 'Please enter an amount between $1 and $100,000.');
     $note = clean((string)($in['note'] ?? ''), 40);
     jout(200, ['url' => paypal_link($amt, $o['id'], order_label($o) . ($note !== '' ? ", $note" : ''), $SITE)]);
+  }
+  case 'brief': {   // order brief only (details + reference images), for Keiko and the team
+    $o = order_row((string)($in['id'] ?? ''));
+    try { $pdf = order_pdf($o, null, true); } catch (Throwable $e) { fail(500, 'The brief could not be created: ' . $e->getMessage()); }
+    header('Content-Type: application/pdf'); header('Content-Disposition: attachment; filename="' . $o['id'] . '-brief.pdf"'); header('Content-Length: ' . strlen($pdf));
+    echo $pdf; exit;
   }
   case 'pdf': {
     $o = order_row((string)($in['id'] ?? ''));
