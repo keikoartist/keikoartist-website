@@ -576,7 +576,7 @@ async function openOrder(id){
   if(o.kind==='custom'&&!+o.approved&&!(o.paid>0)){const w=el('p','cust-wait','Custom Inquiry: the client cannot pay yet. Agree on the price (chat, Discord or email), change "Invoice total $" below if it is different, then press "Send invoice to client". That email has the PayPal link.');mc.appendChild(w);}
   // invoice PDF (brief + invoice + one-click PayPal button)
   const links=el('div','paylinks');
-  const tot=el('input');tot.type='number';tot.min='0';tot.step='0.01';tot.value=String(o.total);tot.title='Final total (USD). Change it if you agreed on a different price.';tot.setAttribute('aria-label','Final total for the invoice PDF');
+  const tot=el('input');tot.type='number';tot.min='0';tot.step='0.01';tot.value=(+o.total).toFixed(2);tot.title='Final total (USD). Change it if you agreed on a different price.';tot.setAttribute('aria-label','Final total for the invoice PDF');
   const totVal=()=>{const v=parseFloat(tot.value);return v>=0&&Math.abs(v-o.total)>=0.005?v:undefined;};
   const pdfB=el('button','btn ghost small','📄 Download PDF');pdfB.type='button';
   pdfB.onclick=async()=>{pdfB.disabled=true;pdfB.textContent='Making PDF…';
@@ -599,8 +599,8 @@ async function openOrder(id){
   const invMsg=async()=>{const t=totVal();let url=o.pdf_url||'',pay=o.pay_link||'',now=o.pay_now;if(t!==undefined){const j=await oapi({action:'pdflink',id,total:t});url=j.url;pay=j.pay||'';now=j.pay_now;}
     const tt=t!==undefined?t:o.total,k=o.kind==='custom'?1:/50\/50/.test(o.plan)?.5:/3x|3×/i.test(o.plan)?1/3:1;
     const pl=o.paid>0?'remaining balance':k===.5?'50% deposit':k<.5?'1st of 3 installments':'';
-    const body=`Hi ${o.name||'there'},\n\nThank you for your order at KeikoArts! ♡\n\nTotal: ${usd(tt)} USD${pl?`\nTo pay now (${pl}): ${usd(now)}`:''}\n\nPay with PayPal (one click, the amount is already filled in):\n${pay}\n\nYour invoice (PDF): ${url}\n\nI start as soon as the payment comes in. Just reply to this email if you have any questions!\n\nKeiko, KeikoArts`;
-    return {subject:`Your KeikoArts invoice ${id}`,body};};
+    const body=`Hi ${o.name||'there'},\n\nThank you for your order at KeikoArts! ♡\n\nTotal: ${usd(tt)} USD${o.paid>0?`\nPaid so far: ${usd(o.paid)}`:''}${pl?`\nTo pay now (${pl}): ${usd(now)}`:''}\n\nPay with PayPal (one click, the amount is already filled in):\n${pay}\n\nYour invoice (PDF): ${url}\n\nI start as soon as the payment comes in. Just reply to this email if you have any questions!\n\nKeiko, KeikoArts`;
+    return {subject:o.paid>0?`Your KeikoArts invoice ${id}: remaining balance`:`Your KeikoArts invoice ${id}`,body};};
   // one tap: the invoice email goes straight to the client (sent through FormSubmit; Keiko gets a copy)
   const snd=el('button','btn small','📨 Send invoice to client');snd.type='button';
   if(!o.email){snd.disabled=true;snd.title='This client did not leave an email';}
@@ -621,6 +621,12 @@ async function openOrder(id){
   gm.onclick=async()=>{const w=window.open('','_blank');try{const m=await invMsg();const u='https://mail.google.com/mail/?view=cm&fs=1&to='+encodeURIComponent(o.email)+'&su='+encodeURIComponent(m.subject)+'&body='+encodeURIComponent(m.body);if(w)w.location.href=u;else location.href=u;}catch(e){if(w)w.close();if(e.message!=='login')alert(e.message);}};
   const cp=el('button','btn ghost small','📋 Copy message');cp.type='button';
   cp.onclick=async()=>{try{const m=await invMsg();try{await navigator.clipboard.writeText(m.body);cp.textContent='Copied ✓';}catch(_){prompt('Invoice message',m.body);}setTimeout(()=>cp.textContent='📋 Copy message',2500);}catch(e){if(e.message!=='login')alert(e.message);}};
+  // after a first payment (50/50 or 3 parts) the same buttons bill what is left: say so on the buttons
+  const part=o.paid>0&&o.paid<o.total-0.004;
+  if(part){const r=usd(o.total-o.paid);snd.textContent='📨 Send remaining invoice ('+r+')';pdfB.textContent='📄 Remaining invoice PDF';
+    const lbl=()=>{snd.textContent='📨 Send remaining invoice ('+r+')';pdfB.textContent='📄 Remaining invoice PDF';};
+    snd.addEventListener('click',()=>setTimeout(()=>{if(!snd.disabled)lbl();},4000));pdfB.addEventListener('click',()=>setTimeout(lbl,2700));
+    const n=el('p',null,'Remaining payment: the invoice PDF, the email and the PayPal link now ask for '+r+' (total '+usd(o.total)+' − paid '+usd(o.paid)+').');n.style.cssText='font-size:12.5px;color:#7a2846;background:#fff4f8;border-radius:10px;padding:8px 12px;margin-top:8px';mc.appendChild(n);}
   links.append(tl,tot,snd,gm,cp,pdfB,brB,dcB);mc.appendChild(links);
   // client
   const cc=el('div','card');cc.appendChild(el('h3',null,'Client'));const dl=el('dl','kv');
