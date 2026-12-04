@@ -40,6 +40,22 @@ class KAPDF extends FPDF {
 }
 
 /* $o = a row of the orders table. $newTotal: optional final price agreed with the client (adds an adjustment line). */
+/* A reference image as a JPG FPDF can embed: scaled to at most 1400 px, transparency on white (keeps the PDF small).
+   Returns [path, width, height, is_temp] or null when the image cannot be read. */
+function ka_pdf_img(string $p): ?array {
+  $info = @getimagesize($p); if (!$info || $info[0] < 1 || $info[1] < 1) return null;
+  [$w, $h, $type] = $info;
+  if (!function_exists('imagecreatefromstring')) return $type === IMAGETYPE_JPEG ? [$p, $w, $h, false] : null;
+  if ($w * $h > 50000000) return null;   // too big to open safely on shared hosting
+  @ini_set('memory_limit', '512M');
+  $src = @imagecreatefromstring((string)@file_get_contents($p)); if (!$src) return $type === IMAGETYPE_JPEG ? [$p, $w, $h, false] : null;
+  $r = min(1, 1400 / max($w, $h)); $nw = max(1, (int)round($w * $r)); $nh = max(1, (int)round($h * $r));
+  $dst = imagecreatetruecolor($nw, $nh); imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
+  imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h); imagedestroy($src);
+  $tmp = tempnam(sys_get_temp_dir(), 'kaimg'); $ok = imagejpeg($dst, $tmp, 80); imagedestroy($dst);
+  return $ok ? [$tmp, $nw, $nh, true] : null;
+}
+
 function ka_order_pdf(array $o, $newTotal = null): string {
   $f      = json_decode((string)($o['fields'] ?? ''), true) ?: [];
   $files  = json_decode((string)($o['files'] ?? ''), true) ?: [];
@@ -195,6 +211,30 @@ function ka_order_pdf(array $o, $newTotal = null): string {
   if ($lost) { $pdf->Ln(1); $pdf->SetX(16); $pdf->SetFont('Helvetica', 'I', 8); $pdf->MultiCell(178, 4.2, 'Some characters (for example non-Latin text) cannot be shown in this PDF and appear as "?".', 0, 'L'); }
   $pdf->Ln(3);
   $pdf->SetX(16); $pdf->SetFont('Helvetica', 'B', 11); $color($pink); $pdf->Cell(178, 6, 'Thank you for choosing KeikoArts!', 0, 1, 'C');
+
+  // ---- 4. reference images (the pictures the client uploaded with the order, so the brief is complete in one file) ----
+  $imgs = [];
+  if (function_exists('data_dir') && $id !== '') foreach ($files as $fl) {
+    $nm = basename((string)($fl['name'] ?? ''));
+    if (!preg_match('/\.(jpe?g|png|gif|webp)$/i', $nm)) continue;
+    $p = data_dir() . '/order-files/' . basename($id) . '/' . $nm;
+    if (is_file($p)) $imgs[] = [$p, preg_replace('/^\d+-/', '', $nm)];
+  }
+  if ($imgs) {
+    $pdf->AddPage(); $section('4', 'Reference images (' . count($imgs) . ')', 20);
+    foreach ($imgs as [$p, $nm]) {
+      $im = ka_pdf_img($p); if (!$im) continue;
+      [$jp, $iw, $ih, $temp] = $im;
+      $w = 178; $h = $w * $ih / $iw;
+      if ($h > 118) { $h = 118; $w = $h * $iw / $ih; }   // two images fit on one page
+      if ($pdf->GetY() + $h + 9 > 279) $pdf->AddPage();
+      $y = $pdf->GetY();
+      try { $pdf->Image($jp, 16 + (178 - $w) / 2, $y, $w, $h, 'JPG'); } catch (Throwable $e) { if ($temp) @unlink($jp); continue; }
+      if ($temp) @unlink($jp);
+      $pdf->SetY($y + $h + 1); $pdf->SetX(16); $pdf->SetFont('Helvetica', '', 8); $color($muted);
+      $pdf->Cell(178, 4.5, $T($nm), 0, 1, 'C'); $pdf->Ln(3);
+    }
+  }
 
   return $pdf->Output('S');
 }
