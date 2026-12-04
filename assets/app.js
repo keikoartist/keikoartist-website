@@ -375,7 +375,7 @@ const usageVal=()=>($('input[name=Usage]:checked')||{value:'Personal'}).value;
 function orderRows(){
   const refs=(refFiles.length?refFiles.length+' file(s)':'')+(form['Reference links'].value?(refFiles.length?' + links':'Links'):'')||'-';
   return [['Service',CART_MODE?$('#fService').value:svcName],...(cmOn?[['Usage',usageVal()+' use']]:[['Package',$('#fPackage').value],['Add-ons',$('#fAddons').value],['Payment plan',$('input[name="Payment plan"]:checked').value]]),
-    ['Deadline',$('#fDeadline').value||'-'],['Name',$('#fName').value],['Email',$('#fEmail').value||'-'],['Discord',$('#fDiscord').value||'-'],['References',refs],
+    ['Deadline',$('#fDeadline').value||'-'],['Name',$('#fName').value],['Email',$('#fEmail').value||'-'],['Social',$('#fSocial').value||'-'],['References',refs],
     ['Total',ORDER.total?money2(ORDER.total)+' incl. 13% PayPal fee':'-']];
 }
 function err(m){const e=$('#err');e.textContent=m;e.style.display=m?'block':'none';}
@@ -464,8 +464,11 @@ function postOrder(fd,onProgress){
   });
 }
 function errHtml(h){const e=$('#err');e.innerHTML=h;e.style.display='block';}
+// social media (required): platform + username go to the server as one field, e.g. "Instagram: @keiko" (field name stays "Discord")
+const syncSocial=()=>{const u=$('#fDiscord').value.trim();$('#fSocial').value=u?$('#fSocialType').value+': '+u:'';};
+$('#fDiscord').addEventListener('input',syncSocial);$('#fSocialType').addEventListener('change',syncSocial);
 form.addEventListener('submit',async e=>{
-  e.preventDefault();
+  e.preventDefault();syncSocial();
   if(step!==2||!svc)return;
   $('#fAuto').disabled=false;$('#fEmail').disabled=false;
   if(!valid(2))return;
@@ -491,7 +494,7 @@ form.addEventListener('submit',async e=>{
   const name=$('#fName').value.trim(), total=$('#fTotal').value;
   const label=cmOn?`Custom commission, ${usageVal()} use, incl. 13% PayPal fee`:`${svcName} (${$('#fPackage').value})`;
   const rows=orderRows();
-  const ctx={name,usage:usageVal(),deadline:$('#fDeadline').value,brief:$('#fDetails').value.trim().slice(0,140),contact:$('#fEmail').value+($('#fDiscord').value?' · Discord '+$('#fDiscord').value:'')};
+  const ctx={name,usage:usageVal(),deadline:$('#fDeadline').value,brief:$('#fDetails').value.trim().slice(0,140),contact:$('#fEmail').value+($('#fSocial').value?' · '+$('#fSocial').value:'')};
   const mkInv=(dateStr,emailed,tot,dueAmt)=>({date:dateStr,name,contact:ctx.contact,deadline:ctx.deadline,brief:ctx.brief,usage:cmOn?ctx.usage:'',custom:cmOn,service:svcName,lines,total:tot,due:dueAmt,plan,emailed});
   const done=last=>{clearTimeout(slow);KA_STAT('order_sent');if(CART_MODE){writeCart([]);CART_MODE=false;}try{sessionStorage.setItem('ka_last',JSON.stringify(last));}catch(_){}resetOrderForm();closeOrder();showThanks(last);};
   const restore=()=>{clearTimeout(slow);$('#fEmail').disabled=false;$('#fAuto').disabled=false;setBusy(false);};
@@ -1137,7 +1140,7 @@ function showThanks(last){
   $('#tyWarn').textContent=(last&&last.warn)||'';$('#tyWarn').hidden=!(last&&last.warn);
   if(last&&!last.inv)$('#tyNote').textContent='Questions? Just email me:';
   if(last){$('#tyRefId').textContent=last.id;$('#tyRef').hidden=false;
-    $('#tySummary').innerHTML=last.rows.filter(r=>!(r[0]==='Discord'&&r[1]==='-')).map(([a,b])=>`<div><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join('');$('#tySummary').hidden=false;}
+    $('#tySummary').innerHTML=last.rows.filter(r=>!((r[0]==='Discord'||r[0]==='Social')&&r[1]==='-')).map(([a,b])=>`<div><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join('');$('#tySummary').hidden=false;}
   const payNow=last&&last.payUrl&&last.due>0;
   if(payNow){$('#tyPay').hidden=false;$('#tyPayAmt').textContent=money2(last.due);$('#tyPayInfo').textContent=planLabel(last.plan)+' · Request '+last.id;$('#tyPayBtn').href=last.payUrl;$('#tyPayLabel').textContent='Pay '+money2(last.due)+' with PayPal';}
   const inv=last&&last.inv;

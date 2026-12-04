@@ -349,7 +349,7 @@ function discord_order(array $cfg, array $o, $newTotal = null, bool $resend = fa
       $f('Service', trim(($o['service'] ?? '') . ' — ' . ($o['kind'] === 'custom' ? ($fields['Usage'] ?? 'Personal') . ' use' : ($o['package'] ?? '')), ' —')),
       $f('Total', money2($total) . ((float)($o['tax'] ?? 0) > 0 ? ' (incl. 13% PayPal fee)' : '')),
       $f('Plan', (string)$o['plan']),
-      $f('Client', $o['name']), $f('Discord', $o['discord']), $f('Email', $o['email']),
+      $f('Client', $o['name']), $f('Social', $o['discord']), $f('Email', $o['email']),
       $f('Deadline', $fields['Deadline'] ?? ''), $f('Files', (string)count($files)),
     ],
     'footer' => ['text' => '📄 PDF attached: confirm the details with the client, then send them the PDF · keikoartist.com/admin'],
@@ -744,6 +744,7 @@ if (($_GET['a'] ?? '') === 'submit') {
   if ($name === '' || $service === '' || ($fields['Details'] ?? '') === '') fail(400, 'Please fill in your name and describe your request.');
   if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) fail(400, 'Please check your email address.');
   if ($email === '' && ($fields['Discord'] ?? '') === '') fail(400, 'Please enter your email, so I can send you your invoice.');
+  if (mb_strlen(trim((string)($fields['Discord'] ?? ''))) < 2) fail(400, 'Please add your Instagram, X, Discord or TikTok username, so I can reach you.');   // social media is required (owner, 4 Dec 2026)
 
   $kind = $service === 'Custom Inquiry' ? 'custom' : 'request';
   $plan = $fields['Payment plan'] ?? 'Full payment';
@@ -1041,7 +1042,7 @@ switch ($action) {
     $rows = db()->query('SELECT * FROM orders ORDER BY created DESC')->fetchAll();
     header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="keikoarts-orders-' . date('Y-m-d') . '.csv"');
     $out = fopen('php://output', 'w'); fwrite($out, "\xEF\xBB\xBF");
-    fputcsv($out, ['Order ID', 'Date', 'Status', 'Type', 'Name', 'Email', 'Discord', 'Service', 'Package', 'Add-ons', 'Usage', 'Payment plan', 'Total (USD)', 'Due first (USD)', 'Paid (USD)', 'Deadline', 'Details', 'Reference links', 'Files']);
+    fputcsv($out, ['Order ID', 'Date', 'Status', 'Type', 'Name', 'Email', 'Social media', 'Service', 'Package', 'Add-ons', 'Usage', 'Payment plan', 'Total (USD)', 'Due first (USD)', 'Paid (USD)', 'Deadline', 'Details', 'Reference links', 'Files']);
     foreach ($rows as $r) {
       $f = json_decode((string)$r['fields'], true) ?: [];
       fputcsv($out, [$r['id'], date('Y-m-d H:i', (int)$r['created']), $r['status'], $r['kind'], $r['name'], $r['email'], $r['discord'], $r['service'], $r['package'],

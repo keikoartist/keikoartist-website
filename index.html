@@ -322,6 +322,7 @@ body:has(.modal.show) .fab-order{display:none}
 @media (max-width:340px){#orderModal .mnav .btn{padding:10px 11px;font-size:12.5px}.mtot b{font-size:16px}}
 #orderForm>*,#sheet>*,.sec>*{min-width:0}#orderModal .mnav{min-width:0}#orderModal .mnav>.btn{flex-shrink:0}.mtot{min-width:0;overflow:hidden}.mtot b,.mtot small{display:block;overflow:hidden;text-overflow:ellipsis}
 .c-intro{font-size:13.5px;color:var(--muted);margin:-6px 0 0}
+.soc-row{display:flex;gap:8px;margin-top:12px}.soc-row select{flex:0 0 140px;width:140px;max-width:none;padding-right:28px;text-overflow:clip}@media (max-width:400px){.soc-row select{flex-basis:138px;width:138px;padding-left:12px;padding-right:22px}}.soc-row input{flex:1;min-width:0}.soc-hint{display:block;font-size:12.5px;color:var(--muted);margin:5px 0 0 4px}
 .c-use{display:flex;flex-direction:column;gap:4px}
 .c-use label small{margin-left:5px;font-weight:500}
 .c-use>span{font-size:11.5px;color:var(--muted);font-weight:500;margin:-2px 0 0 4px}
@@ -2316,7 +2317,7 @@ body.xmas header:not(.kc-head)::after{background:linear-gradient(90deg,#f2628f,#
           <div class="sec">
             <h4>Your info</h4>
             <div class="row"><input name="Name" id="fName" aria-label="Your name (required)" placeholder="Your name / VTuber name *" required autocomplete="name"><input type="email" name="email" id="fEmail" aria-label="Email (required)" placeholder="Email (I send your invoice here) *" required autocomplete="email" inputmode="email"></div>
-            <input name="Discord" id="fDiscord" aria-label="Discord username (optional)" placeholder="Discord username (optional)" autocomplete="off" style="margin-top:12px">
+            <div class="soc-row"><select id="fSocialType" aria-label="Social media platform"><option>Instagram</option><option>X (Twitter)</option><option>Discord</option><option>TikTok</option><option>Other</option></select><input id="fDiscord" aria-label="Your social media username (required)" placeholder="Username *" required minlength="2" maxlength="60" autocomplete="off" autocapitalize="none"></div><input type="hidden" name="Discord" id="fSocial"><small class="soc-hint">Instagram, X, Discord or TikTok: so I can reach you and see your channel.</small>
             <div class="coupon"><div class="cp-row"><input name="Coupon code" id="fCoupon" maxlength="24" aria-label="Coupon or prize code (optional)" placeholder="Prize code (optional)" autocomplete="off" autocapitalize="characters"><button type="button" class="btn btn-ghost" id="cpApply">Apply</button></div><small id="cpMsg">Got a code from the Christmas wheel? "10% off" codes come off your total right away; other prizes I add by hand.</small></div>
             <div class="coupon"><input name="Friend code" id="fFriend" maxlength="16" aria-label="Friend code (optional)" placeholder="Friend code (optional)" autocomplete="off" autocapitalize="characters"><small>A friend sent you here? Their code gives them a stamp. You get your own code after ordering: 5 stamps = 1 free art.</small></div>
           </div>
@@ -2544,6 +2545,6 @@ const SERVICES = {
 };
 /* ========================================================== */
 </script>
-<script src="assets/app.js?v=873c18ee" defer></script>
+<script src="assets/app.js?v=61d6b0e9" defer></script>
 </body>
 </html>

@@ -91,7 +91,7 @@ function ka_order_pdf(array $o, $newTotal = null): string {
   $pdf->SetXY(16, $y); $pdf->SetFont('Helvetica', 'B', 8); $color($muted); $pdf->Cell(90, 4, 'BILLED TO');
   $pdf->SetXY(16, $y + 5); $pdf->SetFont('Helvetica', 'B', 12.5); $color($ink); $pdf->MultiCell(96, 6, $T(($o['name'] ?? '') ?: 'Client'), 0, 'L');
   $pdf->SetFont('Helvetica', '', 9.5); $color($muted);
-  if (($o['discord'] ?? '') !== '') { $pdf->SetX(16); $pdf->Cell(96, 5, 'Discord: ' . $T($o['discord']), 0, 1); }
+  if (($o['discord'] ?? '') !== '') { $pdf->SetX(16); $pdf->Cell(96, 5, 'Social: ' . $T($o['discord']), 0, 1); }
   if (($o['email'] ?? '') !== '')   { $pdf->SetX(16); $pdf->Cell(96, 5, 'Email: ' . $T($o['email']), 0, 1); }
   $leftEnd = $pdf->GetY();
   $pdf->SetFillColor(255, 244, 248); $pdf->SetDrawColor($line[0], $line[1], $line[2]); $pdf->SetLineWidth(0.4);

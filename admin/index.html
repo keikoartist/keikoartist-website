@@ -618,7 +618,7 @@ async function openOrder(id){
   links.append(tl,tot,snd,gm,cp,pdfB,dcB);mc.appendChild(links);
   // client
   const cc=el('div','card');cc.appendChild(el('h3',null,'Client'));const dl=el('dl','kv');
-  kvRow(dl,'Name',o.name);kvRow(dl,'Discord',o.discord);kvRow(dl,'Email',o.email,o.email?'mailto:'+o.email+'?subject='+encodeURIComponent('Your KeikoArts order '+o.id):null);
+  kvRow(dl,'Name',o.name);kvRow(dl,'Social',o.discord);kvRow(dl,'Email',o.email,o.email?'mailto:'+o.email+'?subject='+encodeURIComponent('Your KeikoArts order '+o.id):null);
   kvRow(dl,'Deadline',f['Deadline']);cc.appendChild(dl);
   // order
   const oc=el('div','card');oc.appendChild(el('h3',null,'Order'));const dl2=el('dl','kv');
