@@ -97,7 +97,7 @@ if (trim((string)@file_get_contents($mark)) !== $yday && is_file("$sd/$yday.json
 $tick = "$sd/tick.txt";
 if (time() - (int)@filemtime($tick) >= 600 && function_exists('curl_init') && (function_exists('litespeed_finish_request') || function_exists('fastcgi_finish_request'))) {
   @touch($tick);
-  http_response_code(204); header('Content-Length: 0');
+  http_response_code(204);   // no Content-Length on a 204 (LiteSpeed answered 502 to that)
   function_exists('litespeed_finish_request') ? litespeed_finish_request() : fastcgi_finish_request();
   ignore_user_abort(true); @set_time_limit(120);
   foreach (['chat-api.php?remind=1' => '{}', 'order-api.php?a=cartremind' => null, 'order-api.php?a=promo' => null] as $u => $body) {

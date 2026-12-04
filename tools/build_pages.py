@@ -1127,7 +1127,7 @@ def guide_vts():
         ('How do I add my VTuber model to OBS?', 'Add a Game Capture source in OBS, choose VTube Studio and tick "Allow Transparency" so the background is see-through.'),
     ]
     title = 'How to Set Up Your Live2D Model in VTube Studio'
-    desc = 'Set up your Live2D VTuber model in VTube Studio: import the model files, turn on webcam or iPhone tracking, test hotkeys and add it to OBS with a transparent background.'
+    desc = 'Set up your Live2D model in VTube Studio: import the files, turn on webcam or iPhone tracking, test hotkeys and add it to OBS with a transparent background.'
     return page('vtube-studio-setup', title + ' | KeikoArts', desc, 'VTube Studio Setup', 'VTube Studio setup', body, faq,
                 GALLERY["VTuber"][0], 'VTuber', article_ld('vtube-studio-setup', title, desc, GALLERY["VTuber"][0]),
                 eyebrow='KeikoArts · VTuber commission guides')
