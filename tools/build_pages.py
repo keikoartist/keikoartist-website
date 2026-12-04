@@ -235,7 +235,6 @@ def page(path, title, desc, h1, crumb, body, faq, og_image, order='', extra_ld=N
   <div class="wrap nav">
     <a href="/" class="logo"><img src="/images/keikoarts-logo.webp" alt="KeikoArts logo" width="40" height="40"><span><b>KeikoArts</b><small>Illustration &amp; Live2D Studio</small></span></a>
     <nav class="menu" id="menu" aria-label="Main">{nav}</nav>
-    <a href="{order_url}" rel="nofollow" class="btn btn-pink nav-cta arrow">Start a Project</a>
     <button class="burger" type="button" aria-label="Menu" aria-controls="menu" aria-expanded="false">☰</button>
   </div>
 </header>

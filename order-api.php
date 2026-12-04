@@ -30,6 +30,7 @@ const ALLOWED_EXT = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'pdf', 'psd', 'clip', 
 const MAIL_ATTACH_MAX = 15 * 1024 * 1024;              // bigger uploads stay in the admin inbox only
 const DISCORD_USER   = 'https://discord.gg/FbgWxMPjf';   // Keiko's Discord server invite
 const STATUSES       = ['new', 'paid', 'in_progress', 'done', 'cancelled'];
+const NEWYEAR_FROM   = '2026-12-25'; const NEWYEAR_UNTIL = '2027-01-31'; const NEWYEAR_LINE = 'New Year bonus: free stream background';   // same dates as SEASON.newYear in index.html
 const STAGES         = ['Sketch', 'Lineart', 'Coloring', 'Rigging', 'Final files'];   // progress the client sees on the tracking page
 
 function jout(int $code, array $data = []): void {
@@ -905,13 +906,19 @@ if (($_GET['a'] ?? '') === 'submit') {
   }
   if (mt_rand(1, 20) === 1) cleanup_tmp();
   $skipped = count($skippedNames);
+  // New Year bonus (owner, 4 Dec 2026): free stream background with every VTuber order, 25 Dec 2026 – 31 Jan 2027 WIB; $0 line, never from the browser
+  $lines = array_values(array_filter($lines, function ($l) { return strpos((string)$l[0], NEWYEAR_LINE) !== 0; }));
+  if ($kind !== 'custom' && in_array('VTuber', array_map('trim', explode('+', $service)), true) && time() >= strtotime(NEWYEAR_FROM . ' 00:00:00 +0700') && time() <= strtotime(NEWYEAR_UNTIL . ' 23:59:59 +0700')) {
+    $fi = count($lines); foreach ($lines as $j => $l) if (preg_match('/^PayPal fee/', (string)$l[0])) { $fi = $j; break; }
+    array_splice($lines, $fi, 0, [[NEWYEAR_LINE, 0.0]]);
+  }
   if ($dry) {
     $pdfInfo = null;
     try { $pdfInfo = strlen(order_pdf(['id' => $id, 'kind' => $kind, 'name' => $name, 'email' => $email, 'discord' => $fields['Discord'] ?? '', 'service' => $service,
             'package' => $fields['Package'] ?? '', 'plan' => $plan, 'price' => $price, 'tax' => $tax, 'total' => $total, 'due' => $due, 'created' => time(),
             'fields' => json_encode($fields, JSON_UNESCAPED_UNICODE), 'files' => json_encode($files), 'lines' => json_encode($lines, JSON_UNESCAPED_UNICODE)])); }
     catch (Throwable $e) { $pdfInfo = 'error: ' . $e->getMessage(); }
-    jout(200, ['id' => $id, 'kind' => $kind, 'price' => $price, 'tax' => $tax, 'total' => $total, 'due' => $due, 'plan' => $plan,
+    jout(200, ['id' => $id, 'kind' => $kind, 'price' => $price, 'tax' => $tax, 'total' => $total, 'due' => $due, 'plan' => $plan, 'lines' => $lines,
                'pay_url' => ($total > 0 && $kind !== 'custom') ? $SITE . 'order-api.php?a=pay&id=' . $id . '&k=dryrun0000000000' : '', 'date' => date('M j, Y'), 'emailed' => false, 'notified' => false, 'pdf' => $pdfInfo,
                'files' => count($files), 'skipped_files' => $skipped, 'skipped_names' => $skippedNames, 'dry_run' => true, 'file_report' => $report]);
   }

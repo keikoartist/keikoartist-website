@@ -147,7 +147,7 @@ function addToCart(){
   if(!svc||cmOn||CART_MODE)return;
   calc();
   const c=readCart(),ei=EDIT_ID?c.findIndex(x=>x.id===EDIT_ID):-1;if(ei<0&&c.length>=CART_MAX){err(`Your cart is full (${CART_MAX} services). Please check out first.`);return;}
-  const ls=ORDER.lines.filter(l=>!/^(Tax|PayPal fee) \(13%\)/.test(l[0])).map((l,i)=>[i?'+ '+l[0]:l[0],l[1]]);
+  const ls=ORDER.lines.filter(l=>!/^(Tax|PayPal fee) \(13%\)/.test(l[0])&&l[0]!==NY_LINE).map((l,i)=>[i?'+ '+l[0]:l[0],l[1]]);
   const sel=[...$$('#sheet input[type=radio]:checked'),...$$('#sheet input[type=checkbox]:checked')].map(x=>x.id).filter(id=>id&&id!=='agree'&&!/^pp\d/.test(id)),aq={};$$('#addOpts .add-q').forEach(x=>aq[x.id]=x.value);
   const item={id:ei>=0?EDIT_ID:Date.now().toString(36)+Math.random().toString(36).slice(2,5),t:Date.now(),sel,aq,svc:svcName,pkg:$('#fPackage').value,qty:+$('#fQty').value||1,addons:$('#fAddons').value,lines:ls,sub:r2(ls.reduce((a,l)=>a+l[1],0)),details:$('#fDetails').value.split('\n').filter(l=>!/^\s*[^:\n]{1,60}:\s*$/.test(l)).join('\n').replace(/\n{3,}/g,'\n\n').trim().slice(0,1500)};
   if(ei>=0)c[ei]=item;else c.push(item);EDIT_ID=null;
@@ -297,6 +297,10 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 function budget(){if(!svc||!svc.quote)return 0;const v=parseFloat($('#budget').value);return v>=5&&v<=10000?Math.round(v*100)/100:0;}
 const radioVal=n=>+(($(`input[name="${n}"]:checked`)||{}).value||0);
 function selIndex(){return svc.table?svc.table.rows[radioVal('mxType')][1][radioVal('mxSize')]:radioVal('pkg');}
+// New Year bonus (SEASON.newYear): a free stream background with every VTuber order, shown as a $0 line (the server adds the same line itself)
+const NY_LINE='New Year bonus: free stream background';
+const nyOn=()=>{const n=typeof SEASON!=='undefined'&&SEASON.newYear;if(!n)return false;const d=Date.now();return d>=Date.parse(n.from+'T00:00:00+07:00')&&d<=Date.parse(n.until+'T23:59:59+07:00');};
+const nyAdd=(lines,has)=>{lines=lines.filter(l=>l[0]!==NY_LINE);if(!has||!nyOn())return lines;const fi=lines.findIndex(l=>/^(Tax|PayPal fee) \(13%\)/.test(l[0]));lines.splice(fi<0?lines.length:fi,0,[NY_LINE,0]);return lines;};
 function calc(){
   if(!svc)return 0;
   if(CART_MODE){
@@ -305,7 +309,7 @@ function calc(){
     $('#fService').value=c.map(x=>x.svc).join(' + ');$('#fPackage').value=c.map(x=>x.pkg+(x.qty>1?' × '+x.qty:'')).join('; ');$('#fQty').value=c.length;
     $('#fAddons').value=c.map(x=>x.addons&&x.addons!=='-'?x.svc+': '+x.addons:'').filter(Boolean).join('; ')||'-';
     $('#fTotal').value=money2(sm.total)+' (incl. 13% PayPal fee)';$('#fSubject').value=`New cart order: ${$('#fService').value} — ${money2(sm.total)}`;
-    ORDER=withCoupon({lines:[...c.flatMap(x=>x.lines),['PayPal fee (13%)',sm.tax]],total:sm.total,due,plan,custom:false,rush:false});
+    ORDER=withCoupon({lines:nyAdd([...c.flatMap(x=>x.lines),['PayPal fee (13%)',sm.tax]],c.some(x=>x.svc==='VTuber')),total:sm.total,due,plan,custom:false,rush:false});
     renderInv();return ORDER.total;
   }
   if(cmOn){
@@ -327,7 +331,7 @@ function calc(){
   $('#fService').value=svcName;$('#fPackage').value=pk[0];$('#fQty').value=qty;
   $('#fAddons').value=[...adds.map(a=>a[0]),rush?'Rush delivery (+25%)':''].filter(Boolean).join(', ')||'-';
   $('#fTotal').value=money2(t)+' (incl. 13% PayPal fee)';$('#fSubject').value=`New request: ${svcName} (${pk[0]}${svc.qty?' × '+qty:''}) — ${money2(t)}`;
-  ORDER=withCoupon({lines:[[`${svcName} · ${pk[0]}${svc.qty?' × '+qty:''}`,base],...adds.map(a=>[a[0],a[1]]),...(rush?[['Rush delivery (+25%)',rushAmt]]:[]),['PayPal fee (13%)',taxAmt]],total:t,due,plan,custom:false,rush});
+  ORDER=withCoupon({lines:nyAdd([[`${svcName} · ${pk[0]}${svc.qty?' × '+qty:''}`,base],...adds.map(a=>[a[0],a[1]]),...(rush?[['Rush delivery (+25%)',rushAmt]]:[]),['PayPal fee (13%)',taxAmt]],svcName==='VTuber'),total:t,due,plan,custom:false,rush});
   renderInv();return ORDER.total;
 }
 const readyBy=rush=>new Date(Date.now()+(rush?11:21)*864e5).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});   // every commission: 3 weeks at most
@@ -990,6 +994,9 @@ let tabVisitorN=0,tabAdminN=0;const tabSync=()=>tabDot(tabVisitorN+tabAdminN);
   const load=()=>{if(window.twttr&&twttr.widgets){twttr.widgets.load(sec);return;}const sc=document.createElement('script');sc.src='https://platform.twitter.com/widgets.js';sc.async=true;sc.charset='utf-8';document.head.appendChild(sc);};
   if('IntersectionObserver' in window){const io=new IntersectionObserver(es=>{if(es[0].isIntersecting){io.disconnect();load();}},{rootMargin:'600px'});io.observe(sec);}else load();
 })();
+// New Year bonus badge on the VTuber card
+if(nyOn()){const b=document.querySelector('#services .card.main [data-order="VTuber"]');const card=b&&b.closest('.card');const pr=card&&card.querySelector('.price');
+  if(pr){const t=document.createElement('span');t.className='ny-badge';t.innerHTML='<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="8.5" width="17" height="12" rx="2"/><path d="M12 8.5v12M3.5 12.5h17M12 8.5c-1.5-3-5-3.5-5-1.2 0 1.6 2.7 1.2 5 1.2zm0 0c1.5-3 5-3.5 5-1.2 0 1.6-2.7 1.2-5 1.2z"/></svg>New Year bonus: free stream background';pr.parentNode.insertBefore(t,pr);}}
 // slots left per service (SLOTS.per): on the service cards, in the service list and in the order form
 const slotTxt=k=>{if(typeof SLOTS==='undefined'||!SLOTS.open||!SLOTS.per||!(k in SLOTS.per))return '';const n=SLOTS.per[k];return n>0?`${n} slot${n===1?'':'s'} left`:'Fully booked';};
 (function(){
