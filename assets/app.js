@@ -1059,6 +1059,28 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-notify]');
     try{if(window.kaStat)kaStat('notify');}catch(_){}
   }catch(err){m.textContent=err.message||'Connection problem, please try again.';}
   bt.disabled=false;});})();
+// VTuber assets shop (shop.json + order-api.php a=shop / a=shopbuy): pick items, pay with PayPal, download link by email
+(function(){const g=$('#shopGrid');if(!g)return;const dry=/[?&]dryrun=1/.test(location.search);let items=[],av={};const sel=new Set();
+  const usd=n=>'$'+n.toFixed(2);
+  const tot=()=>items.filter(x=>sel.has(x.id)).reduce((a,x)=>a+x.price,0);
+  const bar=()=>{const n=sel.size;$('#shopBar').hidden=!n;$('#shopSum').textContent=`${n} item${n>1?'s':''} · ${usd(tot())}`;};
+  const draw=()=>{g.innerHTML=items.map(x=>{const ok=av[x.id]!==false;return `<div class="sh-it"><img src="${esc(x.thumb)}" alt="${esc(x.name)}, VTube Studio item by KeikoArts" width="600" height="450" loading="lazy"><div class="sh-b"><span><b>${esc(x.name)}</b><small>${ok?usd(x.price):'Coming soon'}</small></span><button type="button" class="sh-add" data-sid="${esc(x.id)}" aria-pressed="${sel.has(x.id)}"${ok?'':' disabled'}>${sel.has(x.id)?'Added ✓':'Add'}</button></div></div>`;}).join('');bar();};
+  g.addEventListener('click',e=>{const b=e.target.closest('.sh-add');if(!b||b.disabled)return;const id=b.dataset.sid;sel.has(id)?sel.delete(id):sel.add(id);draw();});
+  Promise.all([fetch('shop.json').then(r=>r.json()),fetch('order-api.php?a=shop').then(r=>r.ok?r.json():{}).catch(()=>({}))]).then(([j,a])=>{items=(j.items||[]).filter(x=>x.price>0);av=(a&&a.avail)||{};
+    if(!items.length||(a&&a.avail&&!items.some(x=>av[x.id]))){$('#shop').hidden=true;return;}draw();}).catch(()=>{$('#shop').hidden=true;});
+  $('#shopGo').addEventListener('click',()=>{const d=$('#shopDlg');const ch=items.filter(x=>sel.has(x.id));
+    $('#spList').innerHTML=ch.map(x=>`<li><span>${esc(x.name)}</span><span>${usd(x.price)}</span></li>`).join('')+`<li class="sp-tot"><span>Total (USD)</span><span>${usd(tot())}</span></li>`;
+    $('#spMsg').textContent='';$('#spForm').hidden=false;if(d.showModal)d.showModal();else d.setAttribute('open','');setTimeout(()=>{try{$('#spEmail').focus();}catch(_){}},60);});
+  $('#spForm').addEventListener('submit',async e=>{e.preventDefault();const em=$('#spEmail').value.trim(),m=$('#spMsg'),bt=$('#spGo');
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){m.textContent='Please check your email address.';return;}
+    bt.disabled=true;m.textContent='Opening PayPal…';
+    try{const r=await fetch('order-api.php?a=shopbuy',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:[...sel],email:em,name:$('#spName').value.trim(),_dryrun:dry?1:0})});const j=await r.json();
+      if(!r.ok||j.error)throw new Error(j.error||'Please try again.');
+      try{if(window.kaStat)kaStat('shop');}catch(_){}
+      if(j.dry_run){m.textContent=`Test mode: total ${usd(j.total)}, nothing saved.`;bt.disabled=false;return;}
+      location.href=j.pay_url;
+    }catch(err){m.textContent=err.message||'Connection problem, please try again.';bt.disabled=false;}});
+})();
 // header currency picker (like Auren's): prices on the page show as "≈ €…" in the chosen currency; invoices, cart totals and PayPal stay in USD
 (function(){const sel=$('#curSel');if(!sel)return;
   const POP=['USD','EUR','GBP','CAD','AUD','NZD','IDR','PHP','MYR','SGD','THB','VND','JPY','KRW','CNY','HKD','TWD','INR','AED','SAR','TRY','CHF','SEK','NOK','DKK','PLN','CZK','HUF','BRL','MXN','ARS','CLP','COP','PEN','ZAR'];

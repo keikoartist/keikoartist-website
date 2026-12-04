@@ -250,6 +250,7 @@ select{padding:5px 9px;border-radius:8px;font-size:12px}
 .od{max-width:980px;width:100%}
 @media (max-width:820px){.top h1{font-size:16px}.top{min-height:0}input,textarea,select,.prog select,.prog textarea{font-size:16px}}
 .dv input[type=file]{width:100%;margin:6px 0}.dv textarea{width:100%;margin:6px 0}.dv-files{display:flex;flex-direction:column;gap:4px}.dv-f{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid #f3dde6;border-radius:8px;padding:4px 4px 4px 10px;font-size:13px;word-break:break-all}
+.shop-files{display:flex;flex-direction:column;gap:6px}.shop-f{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;border:1px solid #f3dde6;border-radius:8px;padding:8px 10px;font-size:13px}.shop-f small.ok{color:#1d7a46}.shop-f small.miss{color:#b4542f}.shop-f input{grid-column:1/-1;width:100%;font-size:13px}
 </style>
 </head>
 <body>
@@ -326,6 +327,11 @@ select{padding:5px 9px;border-radius:8px;font-size:12px}
     <input id="hookUrl" placeholder="https://discord.com/api/webhooks/…" autocomplete="off" spellcheck="false">
     <div class="set-btns"><button class="btn" type="button" id="hookSave">Save</button><button class="btn ghost" type="button" id="hookTest">Send test</button><button class="btn ghost" type="button" id="hookDel" hidden>Remove</button></div>
     <div class="set-msg" id="setMsg" role="status"></div>
+    <hr class="set-hr">
+    <h3>🛍 Shop files (VTuber assets)</h3>
+    <p class="muted">Upload the .zip of each asset once. Buyers can download it only after PayPal confirms their payment; the download link comes by email and on their order page. Max 9 MB per file.</p>
+    <div class="shop-files" id="shopFiles">Loading…</div>
+    <div class="set-msg" id="shopMsg" role="status"></div>
     <hr class="set-hr">
     <h3>📣 Automatic posts in your Discord server</h3>
     <p class="muted">Every 2 days at 19:00 WIB a short post goes to a channel in <b>your own</b> server (for example #announcements): open slots, Christmas deadline, start small, debut packages, with real prices and a link counted as "discord" in your stats. Only your own server: posting ads in other people's servers is against Discord's rules.</p>
@@ -781,7 +787,11 @@ async function openOrder(id){
     if(+r.approved)btn('Hide from homepage',0,'btn ghost small');else btn('✓ Approve (show on homepage)',1,'btn small');
     btn('Delete',-1,'btn ghost small');rvC.appendChild(row);};
   rvDraw(o.review||null);
-  body.append(mc,pgPC,dvC,stC,rvC,cc,oc);
+  if(o.kind==='shop'){const sc=el('div','card');sc.appendChild(el('h3',null,'VTuber assets order'));
+    sc.appendChild(el('p',null,(o.paid+0.01>=o.total?'Paid ✓ · downloads unlocked':'Waiting for PayPal. If the money arrived another way, set the status to Paid: the download email goes out automatically.')));
+    const rb=el('button','btn small','📨 Resend download email');rb.type='button';rb.onclick=async()=>{rb.disabled=true;try{const r=await oapi({action:'shop_resend',id});rb.textContent=r.mailed?'Sent ✓':'Email not sent';}catch(e){if(e.message!=='login')alert(e.message);}rb.disabled=false;};
+    sc.appendChild(rb);body.append(mc,sc,cc,oc);}
+  else body.append(mc,pgPC,dvC,stC,rvC,cc,oc);
   // files
   if(o.files_removed&&o.files&&o.files.length){const fc=el('div','card');fc.appendChild(el('h3',null,'Reference files'));fc.appendChild(el('p','note-off',`${o.files.length} file(s) were removed automatically 30 days after this order was finished, to save hosting space.`));body.appendChild(fc);}
   else if(o.files&&o.files.length){const fc=el('div','card');fc.appendChild(el('h3',null,`Reference files (${o.files.length})`));const g=el('div','files');fc.appendChild(g);body.appendChild(fc);
@@ -804,7 +814,19 @@ async function loadStats(){const b=$('#statsBox');if(!b)return;const esc=v=>Stri
     const src=Object.entries(j.sources||{});h+='<p class="muted"><b>Where visitors came from:</b> '+(src.length?src.map(([k,v])=>esc(k)+' '+v).join(' · '):'no visits yet')+'</p>';
     const sp=j.spins||[];if(sp.length)h+='<details class="st-spins"><summary>Christmas spins ('+sp.length+')</summary><table class="st-tbl"><thead><tr><th>Code</th><th>Prize</th><th>Visitor</th></tr></thead><tbody>'+sp.map(x=>'<tr><td><b>'+esc(x.code)+'</b></td><td>'+esc(x.prize)+'</td><td>'+esc(x.visitor)+'</td></tr>').join('')+'</tbody></table></details>';
     b.innerHTML=h;}catch(e){if(e.message!=='login')b.textContent='Could not load stats.';}}
-async function loadSettings(){
+async function loadShop(){const box=$('#shopFiles');if(!box)return;
+  try{const j=await oapi({action:'shop_list'});box.innerHTML='';
+    (j.items||[]).forEach(it=>{const r=el('div','shop-f');r.appendChild(el('span',null,it.name+' · $'+it.price.toFixed(2)));
+      r.appendChild(el('small',it.file?'ok':'miss',it.file?'✓ uploaded ('+(it.file/1048576).toFixed(1)+' MB)':'missing: not for sale yet'));
+      const inp=el('input');inp.type='file';inp.accept='.zip';inp.setAttribute('aria-label','Zip for '+it.name);
+      inp.onchange=async()=>{const f=inp.files[0];if(!f)return;if(f.size>9*1048576){alert('Max 9 MB');return;}$('#shopMsg').textContent='Uploading '+f.name+'…';
+        const fd=new FormData();fd.append('id',it.id);fd.append('_auth',auth);fd.append('f',f,f.name);
+        try{const res=await fetch(OAPI+'?a=shopup',{method:'POST',headers:{'X-Auth':auth},body:fd,cache:'no-store'});let x={};try{x=await res.json();}catch(_){}
+          if(!res.ok||x.ok===false)throw new Error(x.error||'Upload failed');$('#shopMsg').textContent=it.name+' uploaded ✓';loadShop();}catch(e){$('#shopMsg').textContent=e.message;}};
+      r.appendChild(inp);box.appendChild(r);});
+    box.appendChild(el('p','muted','Sold: '+j.orders+' order(s) · $'+j.revenue.toFixed(2)));
+  }catch(e){if(e.message!=='login')box.textContent=e.message;}}
+async function loadSettings(){loadShop();
   loadStats();
   const st=$('#hookStatus');
   try{const j=await oapi({action:'settings_get'});

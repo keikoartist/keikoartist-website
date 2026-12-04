@@ -52,7 +52,7 @@ function fail(int $code, string $msg): void {
   jout($code, ['error' => $msg]);
 }
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST' && !in_array($_GET['a'] ?? '', ['pdf', 'pay', 'track', 'cartget', 'cartremind', 'queue', 'coupon', 'promo', 'reviews', 'dl', 'unwait'], true)) fail(405, 'POST only');   // GET only for the invoice PDF, pay and tracking links
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' && !in_array($_GET['a'] ?? '', ['pdf', 'pay', 'track', 'cartget', 'cartremind', 'queue', 'coupon', 'promo', 'reviews', 'dl', 'unwait', 'sdl', 'shop'], true)) fail(405, 'POST only');   // GET only for the invoice PDF, pay and tracking links
 $hostHdr = strtolower($_SERVER['HTTP_HOST'] ?? '');
 $host = preg_replace('/:\d+$/', '', $hostHdr);
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
@@ -124,14 +124,14 @@ function mime_of(string $ext): string {
   return ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp', 'gif' => 'image/gif',
           'pdf' => 'application/pdf', 'psd' => 'image/vnd.adobe.photoshop', 'clip' => 'application/octet-stream', 'heic' => 'image/heic'][$ext] ?? 'application/octet-stream';
 }
-function paypal_link(float $amount, string $id, string $label, string $site, string $key = '', float $before = 0): string {
+function paypal_link(float $amount, string $id, string $label, string $site, string $key = '', float $before = 0, string $return = ''): string {
   if ($amount <= 0 || !filter_var(PAYPAL_EMAIL, FILTER_VALIDATE_EMAIL)) return '';
   $amt = number_format($amount, 2, '.', '');
   return 'https://www.paypal.com/cgi-bin/webscr?' . http_build_query([
-    'cmd' => '_xclick', 'business' => PAYPAL_EMAIL, 'item_name' => mb_substr("KeikoArts commission – $label [$id]", 0, 127),
+    'cmd' => '_xclick', 'business' => PAYPAL_EMAIL, 'item_name' => mb_substr((strpos($id, 'ASSET-') === 0 ? 'KeikoArts VTuber assets' : 'KeikoArts commission') . " – $label [$id]", 0, 127),
     'item_number' => $id, 'amount' => $amt, 'currency_code' => 'USD', 'no_shipping' => '1', 'rm' => '1',
     'custom' => $key !== '' ? ($c = $amt . '|' . number_format($before, 2, '.', '')) . '|' . substr(hash_hmac('sha256', "exp|$id|$c", $key), 0, 16) : '',   // signed: amount asked + amount already paid when the link was made
-    'return' => $site . '?paid=1&rid=' . rawurlencode($id), 'cancel_return' => $site, 'notify_url' => $site . 'order-api.php?a=ipn']);
+    'return' => $return !== '' ? $return : $site . '?paid=1&rid=' . rawurlencode($id), 'cancel_return' => $site, 'notify_url' => $site . 'order-api.php?a=ipn']);
 }
 function order_label(array $o): string {
   return ($o['kind'] ?? '') === 'custom' ? 'Custom commission, incl. 13% PayPal fee' : trim(($o['service'] ?? '') . ' (' . ($o['package'] ?? '') . ')');
@@ -317,7 +317,7 @@ function stamp_card(string $email): array {
   $e = strtolower(trim($email)); $out = ['code' => '', 'stamps' => 0, 'amount' => 0.0, 'earned' => 0, 'given' => 0, 'notified' => 0, 'left' => 0, 'own' => 0, 'friends' => 0];
   if (!filter_var($e, FILTER_VALIDATE_EMAIL)) return $out;
   $d = stamp_db();
-  $st = $d->prepare("SELECT email, status, total, tax, paid FROM orders WHERE (lower(email) = ? OR lower(ref_email) = ?) AND status <> 'cancelled' ORDER BY created");
+  $st = $d->prepare("SELECT email, status, total, tax, paid FROM orders WHERE (lower(email) = ? OR lower(ref_email) = ?) AND status <> 'cancelled' AND COALESCE(kind,'') <> 'shop' ORDER BY created");   // asset-shop purchases give no stamps
   $st->execute([$e, $e]);
   $n = 0; $amt = 0.0;
   foreach ($st->fetchAll() as $r) {
@@ -524,7 +524,7 @@ if (($_GET['a'] ?? '') === 'pay') {
   $amt = pay_amount($o, $t);
   if ($amt <= 0 && is_3x($o) && (float)$o['paid'] < (float)$o['total'] - 0.004) page('Nothing to pay right now', '<h1>Nothing to pay right now ♡</h1><p>Your installment for ' . htmlspecialchars($id) . ' is paid. I email you the link for the next part when it is due.</p>', true);
   if ($amt <= 0) page('Already paid', '<h1>Already paid ♡</h1><p>Thank you! This invoice (' . htmlspecialchars($id) . ') is fully paid.</p>', true);
-  $url = paypal_link($amt, $id, order_label($o) . ((float)$o['paid'] > 0 ? (is_3x($o) ? ', installment ' . inst_next($o)[0] . ' of 3' : ', remaining balance') : ''), $SITE, (string)$o['view_key'], (float)$o['paid']);
+  $url = paypal_link($amt, $id, order_label($o) . ((float)$o['paid'] > 0 ? (is_3x($o) ? ', installment ' . inst_next($o)[0] . ' of 3' : ', remaining balance') : ''), $SITE, (string)$o['view_key'], (float)$o['paid'], ($o['kind'] ?? '') === 'shop' ? track_link($o, $SITE) . '&paid=1' : '');
   if ($url === '') page('Sorry', '<h1>Sorry</h1><p>Online payment is not available right now. Please reply to my email and I will help you.</p>', true);
   header('Location: ' . $url, true, 302); exit;
 }
@@ -606,6 +606,7 @@ if (($_GET['a'] ?? '') === 'ipn') {
                  ['name' => 'Status', 'value' => $status === 'paid' ? 'Marked Paid ✓' : ($ps === 'Completed' && !$full ? 'NOT marked paid: expected ' . money2($exp) . ' USD' : $status), 'inline' => false]],
     'footer' => ['text' => 'keikoartist.com/admin → Orders']]]]);
   stamp_update($cfg, [(string)$o['email'], (string)($o['ref_email'] ?? '')], $SITE);
+  if (($o['kind'] ?? '') === 'shop' && $ps === 'Completed' && $full) { try { $o['paid'] = $paid; shop_deliver($o, $cfg, $SITE); } catch (Throwable $e) { $log(0, 'shop delivery failed: ' . $e->getMessage()); } }
   http_response_code(200); exit;
 }
 
@@ -640,6 +641,81 @@ function cart_mail_html(array $c, string $site, bool $reminder): array {
   $text = "$head\n\n$intro\n\n{$txt}Total incl. 13% PayPal fee: " . money2((float)$c['total']) . "\n\nOpen my cart: $url\n\nQuestions? Reply to this email or message me on Discord: " . DISCORD_USER . "\n\n" . ($reminder ? 'This was the only reminder.' : 'I send one reminder tomorrow, nothing else.') . " Your email is deleted after 14 days.\n\n— Keiko, KeikoArts";
   return [$reminder ? 'Your KeikoArts cart is waiting ♡' : 'Your KeikoArts cart', $html, $text];
 }
+/* =================== VTuber assets shop (owner, 4 Dec 2026: $0.90 each, the zip unlocks after payment) ===================
+   Catalog: shop.json (public: names, prices, images). Paid files: keikoarts-data/shop/<id>.zip, uploaded by Keiko in admin (never in git).
+   Checkout makes an order (kind 'shop', id ASSET-MMDD-NNNN) -> PayPal -> IPN marks it paid -> shop_deliver() emails private download links
+   and the order page lists them. No stamps, no queue entry, no review form for shop orders. */
+function shop_items(): array {
+  static $m = null; if ($m !== null) return $m;
+  $j = json_decode((string)@file_get_contents(__DIR__ . '/shop.json'), true) ?: []; $m = [];
+  foreach ((array)($j['items'] ?? []) as $it) if (preg_match('/^[a-z0-9-]{2,40}$/', (string)($it['id'] ?? '')) && (float)($it['price'] ?? 0) > 0) $m[$it['id']] = ['name' => (string)$it['name'], 'price' => round((float)$it['price'], 2)];
+  return $m;
+}
+function shop_file(string $sid): string { return data_dir() . '/shop/' . $sid . '.zip'; }
+function shop_ids(array $o): array { $f = json_decode((string)$o['fields'], true) ?: []; return array_values(array_filter(explode(',', (string)($f['Asset IDs'] ?? '')), function ($x) { return isset(shop_items()[$x]); })); }
+function shop_paid(array $o): bool { return ($o['kind'] ?? '') === 'shop' && (float)$o['total'] > 0 && (float)$o['paid'] + 0.01 >= (float)$o['total'] && $o['status'] !== 'cancelled'; }
+function shop_link(array $o, string $sid, string $site): string { return $site . 'order-api.php?a=sdl&id=' . rawurlencode((string)$o['id']) . '&k=' . $o['view_key'] . '&s=' . rawurlencode($sid); }
+function shop_deliver(array $o, array $cfg, string $site): bool {   // email the download links (once per call) and mark the order done
+  $items = shop_items(); $ids = shop_ids($o); if (!$ids) return false;
+  $track = track_link($o, $site); $cn = no_links((string)$o['name']) ?: 'there'; $liH = ''; $liT = '';
+  foreach ($ids as $sid) { $u = shop_link($o, $sid, $site); $liH .= '<li style="margin:6px 0"><a href="' . h($u) . '" style="color:#c93a6a;font-weight:bold">' . h($items[$sid]['name']) . ' (.zip)</a></li>'; $liT .= "- {$items[$sid]['name']}: $u\n"; }
+  $how = 'How to use: unzip the file and put the folder in your VTube Studio Items folder (in VTube Studio open the item menu and click the folder button), then load the item and pin it to your model.';
+  $mailed = filter_var((string)$o['email'], FILTER_VALIDATE_EMAIL) ? send_mail((string)$o['email'], "Your VTuber assets are ready ♡ · KeikoArts {$o['id']}",
+    '<div style="font-family:Arial,sans-serif;color:#7a2846;font-size:14px;line-height:1.5"><p>Hi ' . h($cn) . ',</p><p><b>Thank you for your purchase! ♡</b> Your downloads:</p><ul>' . $liH . '</ul>'
+    . '<p style="background:#f6f0fb;border-radius:8px;padding:10px 14px">' . h($how) . '</p><p>Your downloads are also on <a href="' . h($track) . '">your order page</a>.</p>'
+    . '<p>Personal use on stream and in videos is included. Please do not resell or share the files.</p><p>— Keiko, KeikoArts</p></div>',
+    "Hi $cn,\n\nThank you for your purchase! Your downloads:\n$liT\n$how\n\nYour order page: $track\n\nPersonal use on stream and in videos is included. Please do not resell or share the files.\n\n— Keiko, KeikoArts", OWNER_EMAIL) : false;
+  $now = time();
+  db()->prepare("UPDATE orders SET status = 'done', stage = 'Final files', stage_at = ?, delivery = ?, updated = ? WHERE id = ?")->execute([$now, json_encode(['at' => $now, 'shop' => 1, 'mailed' => $mailed ? 1 : 0]), $now, $o['id']]);
+  if ($hook = discord_hook($cfg)) discord_post($hook, ['content' => "🛍 Assets sold and delivered: {$o['id']} · " . implode(', ', array_map(function ($x) use ($items) { return $items[$x]['name']; }, $ids)) . ' · ' . money2((float)$o['total']) . ($mailed ? ' · download email sent' : ' · download email NOT sent (the order page still has the links)')]);
+  return $mailed;
+}
+if (($_GET['a'] ?? '') === 'shop') {   // public: which assets can be bought now (zip uploaded in admin)
+  header('Cache-Control: public, max-age=300');
+  $out = []; foreach (shop_items() as $k => $it) $out[$k] = is_file(shop_file($k));
+  jout(200, ['avail' => $out]);
+}
+if (($_GET['a'] ?? '') === 'shopbuy') {
+  rate_limit('shopbuy:' . client_ip(), 12, 3600);
+  $in = json_decode((string)file_get_contents('php://input', false, null, 0, 6000), true);
+  if (!is_array($in)) fail(400, 'bad request');
+  $items = shop_items(); $ids = [];
+  foreach (array_slice((array)($in['items'] ?? []), 0, 30) as $x) if (is_string($x) && isset($items[$x]) && !in_array($x, $ids, true)) $ids[] = $x;
+  if (!$ids) fail(400, 'Please pick at least one asset.');
+  $email = trim((string)($in['email'] ?? '')); $name = clean((string)($in['name'] ?? ''), 60);
+  if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 120) fail(400, 'Please check your email address: your download link is sent there.');
+  $miss = array_values(array_filter($ids, function ($x) { return !is_file(shop_file($x)); }));
+  $total = 0.0; $lines = []; foreach ($ids as $x) { $total += $items[$x]['price']; $lines[] = [$items[$x]['name'] . ' (VTuber asset)', $items[$x]['price']]; }
+  $total = round($total, 2);
+  if (!empty($in['_dryrun'])) jout(200, ['dry_run' => true, 'total' => $total, 'lines' => $lines, 'missing' => $miss]);
+  if ($miss) fail(503, 'Sorry, ' . implode(', ', array_map(function ($x) use ($items) { return $items[$x]['name']; }, $miss)) . ' is not available yet. Please remove it or try again later.');
+  $db = db(); do { $id = 'ASSET-' . date('md') . '-' . str_pad((string)random_int(0, 9999), 4, '0', STR_PAD_LEFT); $c = $db->prepare('SELECT 1 FROM orders WHERE id = ?'); $c->execute([$id]); } while ($c->fetchColumn());
+  $vkey = bin2hex(random_bytes(8)); $now = time();
+  $names = implode(', ', array_map(function ($x) use ($items) { return $items[$x]['name']; }, $ids));
+  $fields = ['Name' => $name, 'Email' => $email, 'Service' => 'VTuber assets', 'Assets' => $names, 'Asset IDs' => implode(',', $ids)];
+  $db->prepare('INSERT INTO orders(id,kind,status,name,email,discord,service,package,plan,price,tax,total,due,fields,files,created,updated,paid,view_key,lines,ref_email)
+                VALUES(?,\'shop\',\'new\',?,?,\'\',?,?,\'Full payment\',?,0,?,?,?,\'[]\',?,?,0,?,?,\'\')')
+     ->execute([$id, $name, $email, 'VTuber assets', mb_strimwidth($names, 0, 200, '…'), $total, $total, $total, json_encode($fields, JSON_UNESCAPED_UNICODE), $now, $now, $vkey, json_encode($lines, JSON_UNESCAPED_UNICODE)]);
+  $o = ['id' => $id, 'view_key' => $vkey];
+  if ($hook = discord_hook($cfg)) discord_post($hook, ['content' => "🛒 Asset checkout started (waiting for PayPal): $id · $names · " . money2($total)]);
+  jout(200, ['id' => $id, 'total' => $total, 'pay_url' => pay_link($o, $SITE), 'track_url' => track_link($o, $SITE)]);
+}
+if (($_GET['a'] ?? '') === 'sdl') {   // download one purchased asset (private link, only once the order is paid)
+  rate_limit('sdl:' . client_ip(), 80, 3600);
+  $nf = function () { http_response_code(404); page('Download not found', '<h1>Download not found</h1><p>Please check the link in your email, or message me on Discord with your order ID.</p>', true); };
+  $id = (string)($_GET['id'] ?? ''); $k = (string)($_GET['k'] ?? ''); $sid = (string)($_GET['s'] ?? '');
+  if (!preg_match(ORDER_ID_RE, $id) || !preg_match('/^[a-f0-9]{16}$/', $k) || !preg_match('/^[a-z0-9-]{2,40}$/', $sid)) $nf();
+  $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch();
+  if (!$o || !hash_equals((string)$o['view_key'], $k) || !in_array($sid, shop_ids($o), true)) $nf();
+  if (!shop_paid($o)) page('Not paid yet', '<h1>Almost there ♡</h1><p>Your download unlocks as soon as PayPal confirms your payment (usually within a minute). <a class="back" href="' . h(track_link($o, $SITE)) . '">Back to your order</a></p>', true);
+  $p = shop_file($sid); if (!is_file($p)) $nf();
+  $fn = preg_replace('/[^A-Za-z0-9 -]/', '', shop_items()[$sid]['name']) . ' - KeikoArts.zip';
+  while (ob_get_level()) ob_end_clean();
+  header('Content-Type: application/zip'); header('Content-Length: ' . filesize($p)); header('X-Content-Type-Options: nosniff'); header('Cache-Control: private, no-store');
+  header('Content-Disposition: attachment; filename="' . $fn . '"');
+  readfile($p); exit;
+}
+
 /* =================== slot alerts: "Notify me when slots open" (owner, 4 Dec 2026) ===================
    Sign-up stores email + service ("Any" = any service). When a service goes from fully booked / closed to open
    (SLOTS in index.html -> prices.json _status), everyone waiting for it gets ONE email. Checked by the cartremind tick. */
@@ -812,23 +888,23 @@ if (($_GET['a'] ?? '') === 'coupon') {
 if (($_GET['a'] ?? '') === 'queue') {
   header('Cache-Control: public, max-age=600');
   rate_limit('queue:' . client_ip(), 120, 3600);
-  $n = (int)db()->query("SELECT COUNT(*) FROM orders WHERE status IN ('paid', 'in_progress')")->fetchColumn();
+  $n = (int)db()->query("SELECT COUNT(*) FROM orders WHERE status IN ('paid', 'in_progress') AND COALESCE(kind,'') <> 'shop'")->fetchColumn();
   // public work queue (like a VGen queue board): service + stage only, never names, emails or prices
   $items = [];
-  foreach (db()->query("SELECT kind, service, package, stage, created FROM orders WHERE status IN ('paid', 'in_progress') ORDER BY created LIMIT 40")->fetchAll() as $r) {
+  foreach (db()->query("SELECT kind, service, package, stage, created FROM orders WHERE status IN ('paid', 'in_progress') AND COALESCE(kind,'') <> 'shop' ORDER BY created LIMIT 40")->fetchAll() as $r) {
     $svc = $r['kind'] === 'custom' ? 'Custom commission' : mb_substr(trim((string)$r['service']), 0, 40);
     $pkg = $r['kind'] === 'custom' ? '' : trim(preg_replace('/\s*\(.*$/u', '', (string)$r['package']) ?? '');
     $sg = in_array((string)$r['stage'], STAGES, true) ? (string)$r['stage'] : 'Starting soon';
     $items[] = ['svc' => $svc, 'pkg' => mb_strimwidth($pkg, 0, 40, '…'), 'stage' => $sg, 'since' => date('M j', (int)$r['created'])];
   }
-  $done = (int)db()->query("SELECT COUNT(*) FROM orders WHERE status = 'done' AND updated > " . (time() - 30 * 86400))->fetchColumn();
+  $done = (int)db()->query("SELECT COUNT(*) FROM orders WHERE status = 'done' AND COALESCE(kind,'') <> 'shop' AND updated > " . (time() - 30 * 86400))->fetchColumn();
   jout(200, ['working' => $n, 'items' => $items, 'stages' => array_merge(['Starting soon'], STAGES), 'done30' => $done]);
 }
 
 /* =================== verified reviews (owner, 4 Dec 2026) ===================
    Only the client of a delivered order (status done) can write one, from their private tracking link.
    Keiko approves it in the admin before it shows on the homepage as "Verified order". */
-function review_open(array $o): bool { return $o['status'] === 'done'; }
+function review_open(array $o): bool { return $o['status'] === 'done' && ($o['kind'] ?? '') !== 'shop'; }
 function review_row(string $id) { $st = db()->prepare('SELECT * FROM reviews WHERE order_id = ?'); $st->execute([$id]); return $st->fetch() ?: null; }
 function review_form(array $o, string $msg = ''): string {
   if (!review_open($o)) return '';
@@ -881,6 +957,15 @@ if (($_GET['a'] ?? '') === 'track') {
   $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch();
   if (!$o || !hash_equals((string)$o['view_key'], $k)) $nf();
   if ($o['status'] === 'cancelled') page('Order cancelled', '<h1>This order was cancelled</h1><p class="muted">Order ' . h($id) . '</p><p>Questions? Message me on Discord or reply to my email.</p>', true);
+  if (($o['kind'] ?? '') === 'shop') {   // asset purchase: pay button, then the downloads
+    $items = shop_items(); $ids = shop_ids($o); $ok = shop_paid($o); $li = '';
+    foreach ($ids as $sid) $li .= '<li><span>' . h($items[$sid]['name']) . '</span>' . ($ok ? '<a class="pp" style="padding:8px 16px;margin:0;background:#c93a6a;color:#fff" href="' . h(shop_link($o, $sid, $SITE)) . '">Download .zip</a>' : '<em>' . money2($items[$sid]['price']) . '</em>') . '</li>';
+    page('Order ' . $id, '<style>.sl{list-style:none;padding:0;margin:16px 0}.sl li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #fde9f0}.sl em{font-style:normal;color:#a8607a}.how{background:#f6f0fb;border-radius:10px;padding:10px 14px;font-size:14px}</style>'
+      . '<h1>' . ($ok ? 'Your downloads ♡' : 'Almost there ♡') . '</h1><p class="muted">Order <b>' . h($id) . '</b> · VTuber assets · ' . money2((float)$o['total']) . '</p><ul class="sl">' . $li . '</ul>'
+      . ($ok ? '<p class="how">How to use: unzip the file and put the folder in your VTube Studio Items folder (in VTube Studio open the item menu and click the folder button), then load the item and pin it to your model.</p><p class="muted">Personal use on stream and in videos is included. Please do not resell or share the files.</p>'
+             : (!empty($_GET['paid']) ? '<p>Thank you! PayPal is confirming your payment. This page unlocks your downloads in a moment, and the links come by email too.</p><script>setTimeout(function(){location.reload()},8000)</script>'
+                : '<a class="pp" href="' . h(pay_link($o, $SITE)) . '">Pay ' . money2(pay_amount($o)) . ' with PayPal</a><p class="muted">Your downloads unlock right after payment (and come by email).</p>')), true);
+  }
   $paid = (float)$o['paid']; $total = (float)$o['total']; $done = $o['status'] === 'done';
   $stage = (string)($o['stage'] ?? ''); $si = array_search($stage, STAGES, true);
   $started = $done || $o['status'] === 'in_progress' || $si !== false;
@@ -1182,6 +1267,19 @@ if (($_GET['a'] ?? '') === 'dl') {
   readfile($p); exit;
 }
 
+/* =================== admin: upload a shop file (the zip a buyer downloads), one per request =================== */
+if (($_GET['a'] ?? '') === 'shopup') {
+  require_admin($cfg, ['_auth' => (string)($_POST['_auth'] ?? '')]);
+  $sid = (string)($_POST['id'] ?? ''); if (!isset(shop_items()[$sid])) fail(400, 'Unknown asset.');
+  $u = $_FILES['f'] ?? null;
+  if (!$u || ($u['error'] ?? 4) !== UPLOAD_ERR_OK || !is_uploaded_file((string)$u['tmp_name'])) fail(413, 'Upload failed (max 9 MB per file).');
+  if (strtolower(pathinfo((string)$u['name'], PATHINFO_EXTENSION)) !== 'zip') fail(400, 'Please upload the .zip file of this asset.');
+  $fh = fopen((string)$u['tmp_name'], 'rb'); $sig = fread($fh, 2); fclose($fh); if ($sig !== 'PK') fail(400, 'This is not a zip file.');
+  $dir = data_dir() . '/shop'; if (!is_dir($dir)) @mkdir($dir, 0700, true);
+  if (!move_uploaded_file((string)$u['tmp_name'], shop_file($sid))) fail(500, 'Could not save the file.');
+  jout(200, ['ok' => true]);
+}
+
 /* =================== admin: upload one delivery file (multipart, one file per request because the host allows 10 MB per request) =================== */
 if (($_GET['a'] ?? '') === 'dup') {
   require_admin($cfg, ['_auth' => (string)($_POST['_auth'] ?? '')]);
@@ -1303,6 +1401,10 @@ switch ($action) {
     $s = (string)($in['status'] ?? ''); if (!in_array($s, STATUSES, true)) fail(400, 'bad status');
     db()->prepare('UPDATE orders SET status = ?, updated = ? WHERE id = ?')->execute([$s, time(), $o['id']]);
     stamp_update($cfg, [(string)$o['email'], (string)($o['ref_email'] ?? '')], $SITE);
+    if (($o['kind'] ?? '') === 'shop' && in_array($s, ['paid', 'done'], true) && !in_array($o['status'], ['paid', 'done'], true)) {   // paid outside PayPal IPN: count it as paid and send the downloads
+      db()->prepare('UPDATE orders SET paid = MAX(paid, total) WHERE id = ?')->execute([$o['id']]); $o['paid'] = max((float)$o['paid'], (float)$o['total']);
+      jout(200, ['shop_mailed' => shop_deliver($o, $cfg, $SITE)]);
+    }
     jout(200);
   }
   case 'stamp_given': {   // Keiko gave (or took back) a free art from the stamp card
@@ -1343,6 +1445,17 @@ switch ($action) {
     if ((float)$o['billed'] < $target - 0.004) db()->prepare('UPDATE orders SET billed = ?, updated = ? WHERE id = ?')->execute([$target, time(), $o['id']]);
     $o['billed'] = max((float)$o['billed'], $target);
     jout(200, ['part' => $n, 'amount' => pay_amount($o), 'pay_link' => pay_link($o, $SITE), 'pdf_url' => pdf_link($o, $SITE), 'track_url' => track_link($o, $SITE)]);
+  }
+  case 'shop_list': {   // admin Settings -> Shop files: which zips are uploaded, and sales
+    $out = [];
+    foreach (shop_items() as $sid => $it) { $f = shop_file($sid); $out[] = ['id' => $sid, 'name' => $it['name'], 'price' => $it['price'], 'file' => is_file($f) ? (int)filesize($f) : 0, 'at' => is_file($f) ? (int)filemtime($f) : 0]; }
+    $sold = db()->query("SELECT COUNT(*) c, COALESCE(SUM(paid),0) s FROM orders WHERE kind = 'shop' AND status = 'done'")->fetch();
+    jout(200, ['items' => $out, 'orders' => (int)$sold['c'], 'revenue' => round((float)$sold['s'], 2)]);
+  }
+  case 'shop_resend': {   // send the download email again
+    $o = order_row((string)($in['id'] ?? '')); if (($o['kind'] ?? '') !== 'shop') fail(400, 'Not an asset order.');
+    if (!shop_paid($o)) fail(400, 'This order is not paid yet. Set the status to Paid if the money arrived.');
+    jout(200, ['mailed' => shop_deliver($o, $cfg, $SITE)]);
   }
   case 'deliv_del': {   // remove one uploaded delivery file
     $o = order_row((string)($in['id'] ?? '')); $n = (string)($in['name'] ?? '');
