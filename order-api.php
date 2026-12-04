@@ -52,7 +52,7 @@ function fail(int $code, string $msg): void {
   jout($code, ['error' => $msg]);
 }
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST' && !in_array($_GET['a'] ?? '', ['pdf', 'pay', 'track', 'cartget', 'cartremind', 'queue', 'coupon', 'promo', 'reviews'], true)) fail(405, 'POST only');   // GET only for the invoice PDF, pay and tracking links
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' && !in_array($_GET['a'] ?? '', ['pdf', 'pay', 'track', 'cartget', 'cartremind', 'queue', 'coupon', 'promo', 'reviews', 'dl'], true)) fail(405, 'POST only');   // GET only for the invoice PDF, pay and tracking links
 $hostHdr = strtolower($_SERVER['HTTP_HOST'] ?? '');
 $host = preg_replace('/:\d+$/', '', $hostHdr);
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
@@ -84,7 +84,7 @@ function db(): PDO {
   $pdo->exec('CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created)');
   $pdo->exec('CREATE TABLE IF NOT EXISTS hits(k TEXT, t INTEGER)');
   $cols = array_column($pdo->query('PRAGMA table_info(orders)')->fetchAll(), 'name');
-  foreach (['approved' => 'INTEGER DEFAULT 0', 'paid' => 'REAL DEFAULT 0', 'view_key' => 'TEXT', 'files_removed' => 'INTEGER DEFAULT 0', 'lines' => 'TEXT', 'stage' => "TEXT DEFAULT ''", 'stage_note' => "TEXT DEFAULT ''", 'stage_at' => 'INTEGER DEFAULT 0', 'ref_email' => "TEXT DEFAULT ''", 'billed' => 'REAL DEFAULT 0'] as $c => $t) if (!in_array($c, $cols, true)) $pdo->exec("ALTER TABLE orders ADD COLUMN $c $t");
+  foreach (['approved' => 'INTEGER DEFAULT 0', 'paid' => 'REAL DEFAULT 0', 'view_key' => 'TEXT', 'files_removed' => 'INTEGER DEFAULT 0', 'lines' => 'TEXT', 'stage' => "TEXT DEFAULT ''", 'stage_note' => "TEXT DEFAULT ''", 'stage_at' => 'INTEGER DEFAULT 0', 'ref_email' => "TEXT DEFAULT ''", 'billed' => 'REAL DEFAULT 0', 'delivery' => "TEXT DEFAULT ''"] as $c => $t) if (!in_array($c, $cols, true)) $pdo->exec("ALTER TABLE orders ADD COLUMN $c $t");
   $pdo->exec('CREATE TABLE IF NOT EXISTS payments(txn_id TEXT PRIMARY KEY, order_id TEXT, amount REAL, currency TEXT, payer TEXT, status TEXT, created INTEGER)');
   $pdo->exec('CREATE INDEX IF NOT EXISTS idx_pay_order ON payments(order_id)');
   $pdo->exec('CREATE TABLE IF NOT EXISTS carts(token TEXT PRIMARY KEY, email TEXT, items TEXT, total REAL, created INTEGER, reminded INTEGER DEFAULT 0, done INTEGER DEFAULT 0)');
@@ -140,6 +140,28 @@ function prune_files(): void {   // reference files of finished orders are remov
   $st = $db->prepare("SELECT id FROM orders WHERE status IN ('done','cancelled') AND updated < ? AND COALESCE(files_removed,0) = 0 AND files <> '[]' LIMIT 50");
   $st->execute([time() - 30 * 86400]);
   foreach ($st->fetchAll() as $r) { rrmdir(data_dir() . '/order-files/' . $r['id']); $db->prepare('UPDATE orders SET files_removed = 1 WHERE id = ?')->execute([$r['id']]); }
+}
+/* ---- delivery of the finished art (admin "Deliver order"): files in keikoarts-data/deliveries/<id>/, download links on the tracking page for DELIV_DAYS days ---- */
+const DELIV_DAYS = 60;
+const DELIV_EXT  = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'mp4', 'mov', 'webm', 'zip', 'rar', '7z', 'psd', 'clip', 'pdf', 'moc3', 'txt'];
+function deliv_dir(string $id): string { return data_dir() . '/deliveries/' . $id; }
+function deliv_files(string $id): array {
+  $out = []; $d = deliv_dir($id); if (!is_dir($d)) return $out;
+  foreach (glob("$d/*") ?: [] as $f) if (is_file($f)) $out[] = ['name' => basename($f), 'size' => (int)filesize($f)];
+  usort($out, function ($a, $b) { return strnatcasecmp($a['name'], $b['name']); });
+  return $out;
+}
+function deliv_info(array $o): array { $d = json_decode((string)($o['delivery'] ?? ''), true); return is_array($d) ? $d : []; }
+function deliv_link(array $o, string $name, string $site): string { return $site . 'order-api.php?a=dl&id=' . rawurlencode((string)$o['id']) . '&k=' . $o['view_key'] . '&f=' . rawurlencode($name); }
+function deliv_mime(string $name): string {
+  $e = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+  return ['mp4' => 'video/mp4', 'mov' => 'video/quicktime', 'webm' => 'video/webm', 'zip' => 'application/zip', 'rar' => 'application/vnd.rar', '7z' => 'application/x-7z-compressed', 'txt' => 'text/plain'][$e] ?? mime_of($e);
+}
+function deliv_prune(): void {   // delivered files are removed DELIV_DAYS days after delivery (the client was told to save them)
+  foreach (db()->query("SELECT id, delivery FROM orders WHERE delivery <> ''")->fetchAll() as $r) {
+    $d = json_decode((string)$r['delivery'], true);
+    if (is_array($d) && (int)($d['at'] ?? 0) > 0 && (int)$d['at'] < time() - DELIV_DAYS * 86400 && is_dir(deliv_dir($r['id']))) rrmdir(deliv_dir($r['id']));
+  }
 }
 function dir_bytes(string $d): int { $n = 0; if (!is_dir($d)) return 0; foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($d, FilesystemIterator::SKIP_DOTS)) as $f) $n += $f->getSize(); return $n; }
 /* ---- email through the studio's own Gmail (address + App Password saved in admin -> Settings, kept in settings.json outside the public folder) ---- */
@@ -784,7 +806,8 @@ if (($_GET['a'] ?? '') === 'track') {
   $steps = [['Order received', date('M j, Y', (int)$o['created']), true],
             ['Payment', $waitPrice ? 'Keiko is checking your idea and price; your invoice comes by email' : ($paid >= $total - 0.01 && $total > 0 ? 'Paid in full' : ($paid > 0 ? money2($paid) . ' of ' . money2($total) . ' paid' : 'Waiting for payment')), $paid > 0 || $done]];
   foreach (STAGES as $i => $nm) $steps[] = [$nm, '', $done || ($si !== false && $i <= $si)];
-  $steps[] = ['Delivered', $done ? 'Your files were sent by email. Enjoy your art! ♡' : 'Final files come by email', $done];
+  $dv = deliv_info($o); $dvFiles = $dv ? deliv_files((string)$o['id']) : [];
+  $steps[] = ['Delivered', $done ? ($dv ? 'Your files are ready below (also sent by email). Enjoy your art! ♡' : 'Your files were sent by email. Enjoy your art! ♡') : 'Final files come by email', $done];
   $cur = -1; foreach ($steps as $i => $x) if ($x[2]) $cur = $i;
   $li = '';
   foreach ($steps as $i => $x) {
@@ -797,11 +820,20 @@ if (($_GET['a'] ?? '') === 'track') {
   page('Order ' . $id,
     '<style>.tl{list-style:none;margin:18px 0;padding:0}.tl li{position:relative;padding:0 0 18px 30px}.tl li::before{content:"";position:absolute;left:0;top:2px;width:16px;height:16px;border-radius:50%;border:2px solid #fbd3e0;background:#fff;box-sizing:border-box}'
     . '.tl li::after{content:"";position:absolute;left:7px;top:20px;bottom:0;width:2px;background:#fbd3e0}.tl li:last-child::after{display:none}.tl li.ok::before{background:#f2628f;border-color:#f2628f}.tl li.now::before{border-color:#f2628f;box-shadow:0 0 0 4px #ffe1ec}'
-    . '.tl li.todo b{color:#c9a0b2;font-weight:400}.tl span{display:block;font-size:13px;color:#a8607a}.note{background:#fff0f5;border-left:3px solid #f2628f;border-radius:8px;padding:10px 14px;white-space:pre-wrap}</style>'
+    . '.tl li.todo b{color:#c9a0b2;font-weight:400}.tl span{display:block;font-size:13px;color:#a8607a}.note{background:#fff0f5;border-left:3px solid #f2628f;border-radius:8px;padding:10px 14px;white-space:pre-wrap}'
+    . '.dlbox{border:1px solid #fbd3e0;border-radius:14px;padding:14px 16px;margin:16px 0;background:#fffafc}.dlbox h2{margin:0 0 8px;font-size:18px;color:#c93a6a}.dlbox ul{margin:0;padding:0;list-style:none}.dlbox li{padding:7px 0;border-bottom:1px solid #fde9f0;display:flex;justify-content:space-between;gap:10px;align-items:center}.dlbox li:last-child{border:0}.dlbox li span{font-size:12px;color:#a8607a;white-space:nowrap}.dlf{color:#c93a6a;font-weight:bold;word-break:break-all}</style>'
     . '<h1>Your order ♡</h1><p class="muted">Order <b>' . h($id) . '</b> · ' . h(trim($o['service'] . ' · ' . $o['package'], ' ·')) . '</p>'
     . ($note !== '' ? '<p class="note"><b>Update from Keiko' . ((int)$o['stage_at'] ? ' · ' . date('M j', (int)$o['stage_at']) : '') . ':</b><br>' . h($note) . '</p>' : '')
     . '<ol class="tl">' . $li . '</ol>'
     . (!$done ? '<p>Ready by about <b>' . h($ready) . '</b> (3 weeks at most' . ($started ? '' : ', counted from your order') . '). I email you at every stage.</p>' : '')
+    . (function () use ($o, $dv, $dvFiles, $SITE) {
+        if (!$dv || (!$dvFiles && empty($dv['links']))) return '';
+        $li = '';
+        foreach ($dvFiles as $f) $li .= '<li><a class="dlf" href="' . h(deliv_link($o, $f['name'], $SITE)) . '" download>' . h($f['name']) . '</a> <span>' . max(0.1, round($f['size'] / 1048576, 1)) . ' MB</span></li>';
+        foreach ($dv['links'] ?? [] as $l) $li .= '<li><a class="dlf" href="' . h($l) . '" target="_blank" rel="noopener">' . h(mb_strimwidth($l, 0, 60, '…')) . '</a> <span>link</span></li>';
+        return '<div class="dlbox"><h2>Your files ♡</h2><ul>' . $li . '</ul>'
+          . ($dvFiles ? '<p class="muted">Please save them to your device: these downloads work until ' . h(date('M j, Y', (int)$dv['at'] + DELIV_DAYS * 86400)) . '.</p>' : '') . '</div>';
+      })()
     . $pay . '<div id="rv"></div>' . review_form($o, ['sent' => 'Thank you! Keiko will approve your review soon.', 'short' => '!Please write at least 20 characters.', 'done' => 'Your review is already published. Thank you!'][(string)($_GET['rv'] ?? '')] ?? '') . (function () use ($o, $SITE) { try { stamp_code((string)$o['email']); return stamp_html((string)$o['email'], $SITE); } catch (Throwable $e) { return ''; } })(), true);
 }
 
@@ -1050,6 +1082,38 @@ if (($_GET['a'] ?? '') === 'submit') {
              'pay_url' => $payUrl, 'pdf_url' => pdf_link(['id' => $id, 'view_key' => $vkey], $SITE), 'track_url' => track_link(['id' => $id, 'view_key' => $vkey], $SITE), 'friend_code' => $myCode, 'date' => $dateStr, 'emailed' => $clientMailed, 'notified' => $mailed, 'files' => count($files), 'skipped_files' => $skipped, 'skipped_names' => $skippedNames, 'key' => $vkey]);
 }
 
+/* =================== public: download a delivered file (private link from the tracking page / delivery email) =================== */
+if (($_GET['a'] ?? '') === 'dl') {
+  rate_limit('dl:' . client_ip(), 120, 3600);
+  $nf = function () { http_response_code(404); page('File not found', '<h1>File not found</h1><p>This download link has expired or is wrong. Please message me on Discord and I will send your files again.</p>', true); };
+  $id = (string)($_GET['id'] ?? ''); $k = (string)($_GET['k'] ?? ''); $f = (string)($_GET['f'] ?? '');
+  if (!preg_match(ORDER_ID_RE, $id) || !preg_match('/^[a-f0-9]{16}$/', $k) || $f === '' || basename($f) !== $f) $nf();
+  $st = db()->prepare('SELECT id, view_key, status FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch();
+  if (!$o || !hash_equals((string)$o['view_key'], $k) || $o['status'] === 'cancelled') $nf();
+  $p = deliv_dir($id) . '/' . $f; if (!is_file($p)) $nf();
+  while (ob_get_level()) ob_end_clean();
+  header('Content-Type: ' . deliv_mime($f)); header('Content-Length: ' . filesize($p)); header('X-Content-Type-Options: nosniff');
+  header('Content-Disposition: attachment; filename="' . str_replace('"', '', $f) . '"; filename*=UTF-8\'\'' . rawurlencode($f));
+  header('Cache-Control: private, no-store');
+  readfile($p); exit;
+}
+
+/* =================== admin: upload one delivery file (multipart, one file per request because the host allows 10 MB per request) =================== */
+if (($_GET['a'] ?? '') === 'dup') {
+  require_admin($cfg, ['_auth' => (string)($_POST['_auth'] ?? '')]);
+  $o = order_row((string)($_POST['id'] ?? ''));
+  $u = $_FILES['f'] ?? null;
+  if (!$u || !is_array($u) || ($u['error'] ?? 4) !== UPLOAD_ERR_OK || !is_uploaded_file((string)$u['tmp_name'])) fail(413, 'Upload failed. Each file can be at most 9 MB here; put bigger files (model, PSD) on Google Drive and paste the link.');
+  $name = preg_replace('/[^\w.\-() ]+/u', '_', basename((string)$u['name'])) ?? ''; $name = trim(mb_substr($name, -90), ' .');
+  $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+  if ($name === '' || !in_array($ext, DELIV_EXT, true)) fail(400, 'This file type is not allowed (' . $ext . '). Allowed: ' . implode(', ', DELIV_EXT) . '.');
+  $dir = deliv_dir($o['id']);
+  if (dir_bytes($dir) + (int)$u['size'] > 300 * 1024 * 1024) fail(413, 'Too much for one order (300 MB). Put big files on Google Drive and paste the link.');
+  if (!is_dir($dir) && !@mkdir($dir, 0700, true)) fail(500, 'Could not save the file.');
+  if (!move_uploaded_file((string)$u['tmp_name'], "$dir/$name")) fail(500, 'Could not save the file.');
+  jout(200, ['files' => deliv_files($o['id'])]);
+}
+
 /* =================== admin =================== */
 $raw = file_get_contents('php://input', false, null, 0, 20000) ?: '';
 $in = json_decode($raw, true);
@@ -1063,7 +1127,7 @@ switch ($action) {
   }
   case 'list': {
     $s = (string)($in['status'] ?? 'new');
-    if (mt_rand(1, 5) === 1) prune_files();
+    if (mt_rand(1, 5) === 1) { prune_files(); deliv_prune(); }
     $sql = 'SELECT id, kind, status, name, email, discord, service, package, plan, total, due, paid, files, created FROM orders';
     if ($s === 'open') { $st = db()->prepare("$sql WHERE status IN ('new','paid','in_progress') ORDER BY created DESC LIMIT 300"); $st->execute(); }
     elseif (in_array($s, STATUSES, true)) { $st = db()->prepare("$sql WHERE status = ? ORDER BY created DESC LIMIT 300"); $st->execute([$s]); }
@@ -1086,6 +1150,7 @@ switch ($action) {
     $o['remaining_url'] = $rem > 0 && $o['paid'] > 0 ? paypal_link($rem, $o['id'], order_label($o) . ', remaining balance', $SITE) : '';
     unset($o['view_key']);
     $o['review'] = review_row((string)$o['id']);
+    $o['delivery'] = deliv_info($o); $o['deliv_files'] = deliv_files((string)$o['id']); $o['deliv_days'] = DELIV_DAYS;
     if (is_3x($o) && (float)$o['paid'] > 0 && (float)$o['paid'] < (float)$o['total'] - 0.004) { $nx = inst_next($o); $o['inst'] = ['next' => $nx[0], 'amount' => $nx[1], 'billed' => round((float)$o['billed'], 2), 'open' => pay_amount($o)]; }
     try { if (filter_var((string)$o['email'], FILTER_VALIDATE_EMAIL)) { stamp_code((string)$o['email']); $o['stamps'] = stamp_card((string)$o['email']); $o['stamps']['per'] = STAMPS_PER_CARD; $o['stamps']['usd'] = STAMP_CARD_USD; } } catch (Throwable $e) {}
     $ps = db()->prepare('SELECT txn_id, amount, currency, payer, status, created FROM payments WHERE order_id = ? ORDER BY created'); $ps->execute([$o['id']]);
@@ -1195,6 +1260,49 @@ switch ($action) {
     $o['billed'] = max((float)$o['billed'], $target);
     jout(200, ['part' => $n, 'amount' => pay_amount($o), 'pay_link' => pay_link($o, $SITE), 'pdf_url' => pdf_link($o, $SITE), 'track_url' => track_link($o, $SITE)]);
   }
+  case 'deliv_del': {   // remove one uploaded delivery file
+    $o = order_row((string)($in['id'] ?? '')); $n = (string)($in['name'] ?? '');
+    if ($n !== '' && basename($n) === $n && is_file(deliv_dir($o['id']) . '/' . $n)) @unlink(deliv_dir($o['id']) . '/' . $n);
+    jout(200, ['files' => deliv_files($o['id'])]);
+  }
+  case 'deliver': {   // "Deliver & email client": order Done, files + links on the tracking page, email to the client (files attached when small enough)
+    $o = order_row((string)($in['id'] ?? ''));
+    if (!preg_match('/^[a-f0-9]{16}$/', (string)$o['view_key'])) { $o['view_key'] = bin2hex(random_bytes(8)); db()->prepare('UPDATE orders SET view_key = ? WHERE id = ?')->execute([$o['view_key'], $o['id']]); }
+    $links = [];
+    foreach (preg_split('/\s+/', (string)($in['links'] ?? '')) ?: [] as $l) if (preg_match('~^https?://[^\s<>"]{4,500}$~i', $l) && filter_var($l, FILTER_VALIDATE_URL) && count($links) < 10) $links[] = $l;
+    $note = clean((string)($in['note'] ?? ''), 2000);
+    $files = deliv_files($o['id']);
+    if (!$files && !$links) fail(400, 'Add at least one file or a download link.');
+    $now = time(); $first = !deliv_info($o);
+    $info = ['at' => $now, 'links' => $links, 'note' => $note, 'files' => count($files)];
+    $status = (string)$o['status'] === 'cancelled' ? 'cancelled' : 'done';
+    db()->prepare('UPDATE orders SET delivery = ?, status = ?, stage = ?, stage_note = ?, stage_at = ?, updated = ? WHERE id = ?')
+      ->execute([json_encode($info, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $status, 'Final files', $note !== '' ? mb_substr($note, 0, 600) : 'Your final files are ready! Download them below.', $now, $now, $o['id']]);
+    if ($status === 'done' && $o['status'] !== 'done') stamp_update($cfg, [(string)$o['email'], (string)($o['ref_email'] ?? '')], $SITE);
+    $mailed = false; $attached = false;
+    if (empty($in['nomail']) && filter_var((string)$o['email'], FILTER_VALIDATE_EMAIL)) {
+      $track = track_link($o, $SITE); $cn = no_links((string)$o['name']) ?: 'there';
+      $sum = array_sum(array_column($files, 'size'));
+      $attached = $files && count($files) <= 10 && $sum <= 18 * 1024 * 1024 && empty($in['noattach']);   // Gmail takes 25 MB per email (base64 makes files a third bigger)
+      $att = $attached ? array_map(function ($f) use ($o) { return ['path' => deliv_dir($o['id']) . '/' . $f['name'], 'type' => deliv_mime($f['name']), 'name' => $f['name']]; }, $files) : [];
+      $liH = ''; $liT = '';
+      foreach ($files as $f) { $u = deliv_link($o, $f['name'], $SITE); $liH .= '<li><a href="' . h($u) . '">' . h($f['name']) . '</a> <span style="color:#a8607a">(' . max(1, round($f['size'] / 1048576, 1)) . ' MB)</span></li>'; $liT .= "- {$f['name']}: $u\n"; }
+      foreach ($links as $l) { $liH .= '<li><a href="' . h($l) . '">' . h(mb_strimwidth($l, 0, 70, '…')) . '</a></li>'; $liT .= "- $l\n"; }
+      $until = date('M j, Y', $now + DELIV_DAYS * 86400);
+      $mailed = send_mail((string)$o['email'], "Your art is ready! ♡ · KeikoArts {$o['id']}",
+        '<div style="font-family:Arial,sans-serif;color:#7a2846;font-size:14px;line-height:1.5"><p>Hi ' . h($cn) . ',</p><p><b>Your commission is finished. Thank you so much for ordering! ♡</b></p>'
+        . ($note !== '' ? '<p style="background:#fff0f5;border-left:3px solid #f2628f;padding:10px 14px;border-radius:6px;white-space:pre-wrap">' . h($note) . '</p>' : '')
+        . '<p><b>Your files</b>' . ($attached ? ' (also attached to this email)' : '') . ':</p><ul>' . $liH . '</ul>'
+        . ($files ? '<p style="color:#a8607a;font-size:13px">Please save your files: the download links on this email work until ' . h($until) . '.</p>' : '')
+        . '<p><a href="' . h($track) . '">Your order page</a> (files are there too)</p>'
+        . '<p>Happy with your art? I would love a short review: <a href="' . h($track) . '#rv">leave a review</a> (it shows as "Verified order" on my site). ♡</p><p>— Keiko, KeikoArts</p></div>',
+        "Hi $cn,\n\nYour commission is finished. Thank you so much for ordering!\n" . ($note !== '' ? "\n$note\n" : '') . "\nYour files" . ($attached ? ' (also attached)' : '') . ":\n$liT"
+        . ($files ? "\nPlease save your files: the download links work until $until.\n" : '') . "\nYour order page: $track\n\nHappy with your art? Leave a short review here: $track#rv\n\n— Keiko, KeikoArts", OWNER_EMAIL, $att);
+      if (!$mailed && $attached) { $attached = false; $mailed = send_mail((string)$o['email'], "Your art is ready! ♡ · KeikoArts {$o['id']}", '<div style="font-family:Arial,sans-serif;color:#7a2846;font-size:14px;line-height:1.5"><p>Hi ' . h($cn) . ',</p><p><b>Your commission is finished. Thank you so much for ordering! ♡</b></p><p><b>Your files:</b></p><ul>' . $liH . '</ul><p><a href="' . h($track) . '">Your order page</a></p><p>— Keiko, KeikoArts</p></div>', "Hi $cn,\n\nYour commission is finished!\n\nYour files:\n$liT\nYour order page: $track\n\n— Keiko, KeikoArts", OWNER_EMAIL); }   // too big for Gmail: links only
+    }
+    if ($hook = discord_hook($cfg)) discord_post($hook, ['content' => '📦 ' . ($first ? 'Order delivered' : 'Delivery updated') . ": {$o['id']} · " . count($files) . ' file(s)' . ($links ? ', ' . count($links) . ' link(s)' : '') . ' · ' . ($mailed ? 'emailed to the client' . ($attached ? ' (files attached)' : ' (download links)') : 'client NOT emailed')]);
+    jout(200, ['status' => $status, 'mailed' => $mailed, 'attached' => $attached, 'track_url' => track_link($o, $SITE)]);
+  }
   case 'review_set': {   // approve (1), hide (0) or delete (-1) the verified review of an order
     $o = order_row((string)($in['id'] ?? '')); $v = (int)($in['approved'] ?? 0);
     if ($v === -1) db()->prepare('DELETE FROM reviews WHERE order_id = ?')->execute([$o['id']]);
@@ -1291,6 +1399,7 @@ switch ($action) {
     $o = order_row((string)($in['id'] ?? ''));
     $dir = data_dir() . '/order-files/' . $o['id'];
     if (is_dir($dir)) { foreach (glob("$dir/*") ?: [] as $f) @unlink($f); @rmdir($dir); }
+    rrmdir(deliv_dir($o['id']));
     db()->prepare('DELETE FROM orders WHERE id = ?')->execute([$o['id']]);
     jout(200);
   }

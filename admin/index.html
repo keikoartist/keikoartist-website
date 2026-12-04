@@ -249,6 +249,7 @@ select{padding:5px 9px;border-radius:8px;font-size:12px}
 .otools .btn,.vtog button{white-space:nowrap}
 .od{max-width:980px;width:100%}
 @media (max-width:820px){.top h1{font-size:16px}.top{min-height:0}input,textarea,select,.prog select,.prog textarea{font-size:16px}}
+.dv input[type=file]{width:100%;margin:6px 0}.dv textarea{width:100%;margin:6px 0}.dv-files{display:flex;flex-direction:column;gap:4px}.dv-f{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid #f3dde6;border-radius:8px;padding:4px 4px 4px 10px;font-size:13px;word-break:break-all}
 </style>
 </head>
 <body>
@@ -727,6 +728,37 @@ async function openOrder(id){
   if(o.track_url){const pgCP=el('button','btn ghost small','🔗 Copy tracking link');pgCP.type='button';pgCP.onclick=async()=>{try{await navigator.clipboard.writeText(o.track_url);pgCP.textContent='Copied ✓';}catch(_){prompt('Tracking link',o.track_url);}};
     const pgOP=el('a','btn ghost small','Open client view');pgOP.href=o.track_url;pgOP.target='_blank';pgOP.rel='noopener';pgTL.append(pgCP,pgOP);}
   pgPR.append(pgSS,pgNT,pgNL,pgDL,pgSV,pgMSG);pgPC.append(pgPR,pgTL);
+  // deliver the finished art: files (one upload per file, max 9 MB each) and/or Drive links, then one click emails the client
+  const dvC=el('div','card dv');dvC.appendChild(el('h3',null,o.delivery&&o.delivery.at?'Delivered ✓ · '+fmt(o.delivery.at):'Deliver order'));
+  dvC.appendChild(el('p','note-off','Upload the final files (PNG, MP4, ZIP… max 9 MB each) or paste Google Drive links for big files (model, PSD). The client gets an email with the files and the download links, and the order becomes Done.'));
+  const dvL=el('div','dv-files');
+  const dvDraw=fs=>{dvL.innerHTML='';(fs||[]).forEach(f=>{const r=el('div','dv-f');r.appendChild(el('span',null,f.name+' · '+(f.size>=1048576?(f.size/1048576).toFixed(1)+' MB':Math.max(1,Math.round(f.size/1024))+' KB')));
+    const x=el('button','btn ghost small','✕');x.type='button';x.title='Remove';x.onclick=async()=>{x.disabled=true;try{const j=await oapi({action:'deliv_del',id,name:f.name});dvDraw(j.files);}catch(e){if(e.message!=='login')alert(e.message);x.disabled=false;}};
+    r.appendChild(x);dvL.appendChild(r);});};
+  dvDraw(o.deliv_files);
+  const dvIn=el('input');dvIn.type='file';dvIn.multiple=true;dvIn.setAttribute('aria-label','Final files');
+  const dvUP=el('small','prog-msg','');
+  dvIn.onchange=async()=>{const fs=[...dvIn.files];dvIn.disabled=true;
+    for(let i=0;i<fs.length;i++){const f=fs[i];if(f.size>9*1048576){alert(f.name+' is bigger than 9 MB. Put it on Google Drive and paste the link below.');continue;}
+      dvUP.textContent='Uploading '+(i+1)+' of '+fs.length+': '+f.name+'…';
+      const fd=new FormData();fd.append('id',id);fd.append('_auth',auth);fd.append('f',f,f.name);
+      try{const r=await fetch(OAPI+'?a=dup',{method:'POST',headers:{'X-Auth':auth},body:fd,cache:'no-store'});let j={};try{j=await r.json();}catch(_){}
+        if(r.status===401){auth='';store.set('ka_auth','');showLogin();return;}
+        if(!r.ok||j.ok===false)alert(f.name+': '+(j.error||('upload failed ('+r.status+')')));else dvDraw(j.files);}catch(e){alert(f.name+': connection problem');}}
+    dvUP.textContent='';dvIn.value='';dvIn.disabled=false;};
+  const dvLK=el('textarea');dvLK.rows=2;dvLK.placeholder='Download links, one per line (optional), e.g. Google Drive folder with the model files';dvLK.value=((o.delivery&&o.delivery.links)||[]).join('\n');
+  const dvNT=el('textarea');dvNT.rows=3;dvNT.maxLength=2000;dvNT.placeholder='Message to the client (optional), e.g. "Here is your model! The VTube Studio files are in the Drive folder. Thank you so much ♡"';dvNT.value=(o.delivery&&o.delivery.note)||'';
+  const dvAL=el('label','prog-chk');const dvAC=el('input');dvAC.type='checkbox';dvAC.checked=true;dvAL.append(dvAC,document.createTextNode(' Attach the files to the email (when 18 MB or less in total; otherwise download links)'));
+  const dvGO=el('button','btn small',o.delivery&&o.delivery.at?'Send delivery again':'📦 Deliver & email client');dvGO.type='button';
+  const dvMSG=el('small','prog-msg','');
+  dvGO.onclick=async()=>{if(!o.email){if(!confirm('This order has no email. Mark it delivered anyway (files on the tracking page only)?'))return;}
+    else if(!confirm('Email the final files to '+o.email+' and mark the order Done?'))return;
+    dvGO.disabled=true;dvMSG.textContent='Sending…';
+    try{const r=await oapi({action:'deliver',id,links:dvLK.value,note:dvNT.value,noattach:!dvAC.checked});
+      dvMSG.textContent='Delivered ✓'+(o.email?(r.mailed?' · emailed to the client'+(r.attached?' (files attached)':' (download links)'):' · email NOT sent, check Gmail in Settings'):'');
+      dvGO.textContent='Send delivery again';loadOrders();}catch(e){dvMSG.textContent='';if(e.message!=='login')alert(e.message);}
+    dvGO.disabled=false;};
+  dvC.append(dvL,dvIn,dvUP,dvLK,dvNT,dvAL,dvGO,dvMSG);
   // stamp card of this client (5 stamps or $1000 together = 1 free art; Keiko gives it by hand)
   const stC=el('div','card');
   const stDraw=sc=>{stC.innerHTML='';stC.appendChild(el('h3',null,'Stamp card'));
@@ -749,7 +781,7 @@ async function openOrder(id){
     if(+r.approved)btn('Hide from homepage',0,'btn ghost small');else btn('✓ Approve (show on homepage)',1,'btn small');
     btn('Delete',-1,'btn ghost small');rvC.appendChild(row);};
   rvDraw(o.review||null);
-  body.append(mc,pgPC,stC,rvC,cc,oc);
+  body.append(mc,pgPC,dvC,stC,rvC,cc,oc);
   // files
   if(o.files_removed&&o.files&&o.files.length){const fc=el('div','card');fc.appendChild(el('h3',null,'Reference files'));fc.appendChild(el('p','note-off',`${o.files.length} file(s) were removed automatically 30 days after this order was finished, to save hosting space.`));body.appendChild(fc);}
   else if(o.files&&o.files.length){const fc=el('div','card');fc.appendChild(el('h3',null,`Reference files (${o.files.length})`));const g=el('div','files');fc.appendChild(g);body.appendChild(fc);
