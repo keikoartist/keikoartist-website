@@ -101,9 +101,10 @@ function chat_mail(string $to, string $subject, string $text, string $html): boo
     $say($fp, null, [220]); $say($fp, 'EHLO keikoartist.com', [250]); $say($fp, 'AUTH LOGIN', [334]); $say($fp, base64_encode($u), [334]); $say($fp, base64_encode($p), [235]);
     $say($fp, "MAIL FROM:<$u>", [250]); $say($fp, "RCPT TO:<$to>", [250, 251]); $say($fp, 'DATA', [354]);
     $bd = 'alt_' . bin2hex(random_bytes(8));
-    $raw = "From: KeikoArts <$u>\r\nTo: <$to>\r\nReply-To: <$u>\r\nSubject: =?UTF-8?B?" . base64_encode($subject) . "?=\r\nDate: " . date('r') . "\r\nMessage-ID: <" . bin2hex(random_bytes(12)) . "@keikoartist.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=\"$bd\"\r\n\r\n"
-         . "--$bd\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($text))
-         . "--$bd\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($html)) . "--$bd--\r\n";
+    $qp = function (string $t): string { return quoted_printable_encode(str_replace(["\r\n", "\r", "\n"], ["\n", "\n", "\r\n"], $t)); };
+    $raw = "From: KeikoArts <$u>\r\nTo: <$to>\r\nReply-To: <$u>\r\nSubject: =?UTF-8?B?" . base64_encode($subject) . "?=\r\nDate: " . date('r') . "\r\nMessage-ID: <" . bin2hex(random_bytes(12)) . strrchr($u, '@') . ">\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=\"$bd\"\r\n\r\n"
+         . "--$bd\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n" . $qp($text) . "\r\n"
+         . "--$bd\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n" . $qp('<!doctype html><html><body>' . $html . '</body></html>') . "\r\n--$bd--\r\n";
     fwrite($fp, preg_replace('/^\./m', '..', $raw) . "\r\n.\r\n"); $say($fp, null, [250]);
     @fwrite($fp, "QUIT\r\n"); @fclose($fp); return true;
   } catch (Throwable $ex) { if (!empty($fp)) @fclose($fp); return false; }

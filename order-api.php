@@ -200,14 +200,15 @@ function smtp_send(string $to, string $raw): bool {
     return false;
   }
 }
+function qp(string $s): string { return quoted_printable_encode(str_replace(["\r\n", "\r", "\n"], ["\n", "\n", "\r\n"], $s)); }
 function send_mail(string $to, string $subject, string $html, string $text, string $replyTo = '', array $attach = []): bool {
   $smtp = smtp_cfg();
   if (!$smtp && !function_exists('mail')) return false;
   $b1 = 'mix_' . bin2hex(random_bytes(8)); $b2 = 'alt_' . bin2hex(random_bytes(8));
-  $headers = ['From: KeikoArts <' . ($smtp ? $smtp[0] : MAIL_FROM) . '>', 'MIME-Version: 1.0', 'X-Mailer: KeikoArts'];
+  $headers = ['From: KeikoArts <' . ($smtp ? $smtp[0] : MAIL_FROM) . '>', 'MIME-Version: 1.0'];
   if ($replyTo !== '' && filter_var($replyTo, FILTER_VALIDATE_EMAIL)) $headers[] = 'Reply-To: ' . $replyTo;
-  $alt = "--$b2\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($text))
-       . "--$b2\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($html)) . "--$b2--\r\n";
+  $alt = "--$b2\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n" . qp($text) . "\r\n"   // quoted-printable text, like normal mail programs (base64 text is a small spam signal)
+       . "--$b2\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n" . qp('<!doctype html><html><body>' . $html . '</body></html>') . "\r\n--$b2--\r\n";
   if ($attach) {
     $headers[] = "Content-Type: multipart/mixed; boundary=\"$b1\"";
     $body = "--$b1\r\nContent-Type: multipart/alternative; boundary=\"$b2\"\r\n\r\n" . $alt;
@@ -219,7 +220,7 @@ function send_mail(string $to, string $subject, string $html, string $text, stri
   } else { $headers[] = "Content-Type: multipart/alternative; boundary=\"$b2\""; $body = $alt; }
   $subj = '=?UTF-8?B?' . base64_encode($subject) . '?=';
   $hdr = implode("\r\n", $headers);
-  if ($smtp) return smtp_send($to, "To: <$to>\r\nSubject: $subj\r\nDate: " . date('r') . "\r\nMessage-ID: <" . bin2hex(random_bytes(12)) . "@keikoartist.com>\r\n" . $hdr . "\r\n\r\n" . $body);
+  if ($smtp) return smtp_send($to, "To: <$to>\r\nSubject: $subj\r\nDate: " . date('r') . "\r\nMessage-ID: <" . bin2hex(random_bytes(12)) . strrchr($smtp[0], '@') . ">\r\n" . $hdr . "\r\n\r\n" . $body);
   $ok = @mail($to, $subj, $body, $hdr, '-f' . MAIL_FROM);
   if (!$ok) $ok = @mail($to, $subj, $body, $hdr);
   return (bool)$ok;
@@ -1055,6 +1056,8 @@ if (($_GET['a'] ?? '') === 'submit') {
     }
     $body .= '<p>Follow your order (progress at every stage): <a href="' . h($trackUrl) . '">track your order</a></p>';
     $txt .= "Follow your order: $trackUrl\n\n";
+    $body .= '<p style="background:#f6f0fb;border-radius:8px;padding:10px 14px"><b>Make sure my emails reach you:</b> I send your sketch previews and final files by email. Please reply "got it" to this email or add this address to your contacts. If this email landed in Spam or Promotions, tap "Not spam".</p>';
+    $txt .= "Make sure my emails reach you: I send your sketch previews and final files by email. Please reply \"got it\" to this email or add this address to your contacts. If this email landed in Spam or Promotions, mark it \"Not spam\".\n\n";
     if ($myCode !== '') {
       $body .= '<p style="background:#fff0f5;border-radius:8px;padding:10px 14px"><b>Your stamp card ♡</b> Every paid order is 1 stamp, yours or a friend\'s. 5 stamps, or $' . number_format(STAMP_CARD_USD) . ' in orders together, = 1 free art. Your friend code: <b>' . h($myCode) . '</b> · share link: ' . h($SITE . '?friend=' . $myCode) . '</p>';
       $txt .= "Your stamp card: every paid order is 1 stamp, yours or a friend's. 5 stamps, or $" . number_format(STAMP_CARD_USD) . " in orders together, = 1 free art.\nYour friend code: $myCode\nShare link: {$SITE}?friend=$myCode\n\n";
@@ -1366,8 +1369,10 @@ switch ($action) {
   }
   case 'mail_test': {
     $mc = smtp_cfg(); if (!$mc) fail(400, 'Email is not set up yet.');
-    $ok = send_mail($mc[0], 'KeikoArts website: email is working', '<p>✅ Emails from keikoartist.com are now sent from this Gmail address.</p>', "Emails from keikoartist.com are now sent from this Gmail address.");
-    if ($ok) jout(200, ['sent' => true, 'to' => $mc[0]]);
+    $to = trim((string)($in['to'] ?? '')); if ($to === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) $to = $mc[0];   // optional: a mail-tester.com address to see the spam score
+    $ok = $to === $mc[0] ? send_mail($to, 'KeikoArts website: email is working', '<p>✅ Emails from keikoartist.com are now sent from this Gmail address.</p>', "Emails from keikoartist.com are now sent from this Gmail address.")
+      : send_mail($to, 'Your art is ready! · KeikoArts', '<div style="font-family:Arial,sans-serif;color:#7a2846;font-size:14px;line-height:1.5"><p>Hi there,</p><p><b>Your commission is finished. Thank you so much for ordering!</b></p><p>Your files are on your order page: <a href="https://keikoartist.com/">keikoartist.com</a></p><p>— Keiko, KeikoArts</p></div>', "Hi there,\n\nYour commission is finished. Thank you so much for ordering!\n\nYour files are on your order page: https://keikoartist.com/\n\n— Keiko, KeikoArts", OWNER_EMAIL);
+    if ($ok) jout(200, ['sent' => true, 'to' => $to]);
     fail(502, 'The test email could not be sent: ' . ($GLOBALS['mail_err'] ?? 'unknown error'));
   }
   case 'mail_client': {   // "Send invoice to client": the message written in the admin goes out from the studio's Gmail

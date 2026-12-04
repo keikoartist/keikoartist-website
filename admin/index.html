@@ -832,7 +832,7 @@ $('#promoDel').onclick=async()=>{try{await oapi({action:'promo_set',promo_webhoo
 function mailMsg(t,ok){const m=$('#mailMsg');m.textContent=t||'';m.classList.toggle('ok',!!ok);}
 $('#mailSave').onclick=async()=>{const u=$('#mailUser').value.trim(),pw=$('#mailPass').value.trim();if(!u||!pw){mailMsg('Enter your Gmail address and the 16-letter App Password.');return;}
   mailMsg('Checking with Gmail…',true);try{await oapi({action:'mail_set',gmail_user:u,gmail_pass:pw});$('#mailPass').value='';mailMsg('Saved ✓ Now tap "Send test".',true);loadSettings();}catch(e){if(e.message!=='login')mailMsg(e.message);}};
-$('#mailTest').onclick=async()=>{mailMsg('Sending a test email…',true);try{const j=await oapi({action:'mail_test'});mailMsg('Test email sent to '+j.to+' ✓ Check your inbox.',true);}catch(e){if(e.message!=='login')mailMsg(e.message);}};
+$('#mailTest').onclick=async()=>{const to=(prompt('Send the test to which address?\nLeave empty = your own Gmail.\nSpam check: open mail-tester.com, copy the address it shows, paste it here, then press "Then check your score" there.','')||'').trim();mailMsg('Sending a test email…',true);try{const j=await oapi({action:'mail_test',to});mailMsg('Test email sent to '+j.to+' ✓ Check your inbox.',true);}catch(e){if(e.message!=='login')mailMsg(e.message);}};
 $('#mailDel').onclick=async()=>{try{await oapi({action:'mail_set',gmail_user:'',gmail_pass:''});mailMsg('Removed.',true);loadSettings();}catch(e){if(e.message!=='login')mailMsg(e.message);}};
 
 function alertBox(t){const p=el('div','err',t);$('#thread').appendChild(p);setTimeout(()=>p.remove(),4000);}

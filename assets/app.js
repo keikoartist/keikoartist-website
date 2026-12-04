@@ -1191,7 +1191,7 @@ function showThanks(last){
       $('#tyPaySm').textContent="Secure checkout on PayPal (card or PayPal balance). Your slot is secured as soon as you pay. Full refund if I can't take your order.";$('#tyKofiRef').textContent='Order ID';
       $('#tyDcT').textContent='Questions about your order?';$('#tyDcS').textContent='Message me on Discord with your Order ID.';}
     else{$('#tyDcS').textContent='Send me your Order ID so I can send your PayPal link.';}
-    $('#tyNote').textContent=inv.emailed?'A copy of this invoice was sent to your email (check Spam). Other ways to reach me:':'Other ways to reach me:';
+    $('#tyNote').textContent=inv.emailed?'A copy of this invoice was sent to your email. Not in your inbox? Check Spam or Promotions and tap "Not spam", so my sketch previews and final files reach you. Other ways to reach me:':'Other ways to reach me:';
   }
   const steps=inv?(payNow?[['Pay with PayPal','PayPal emails you a receipt.'],['I review your order',"I confirm within 6 hours. Full refund if I can't take it."],['Work starts',inv.custom===false&&last.due<inv.total?'I send progress updates; the rest is paid later as agreed ♡':'I send progress updates until your art is done ♡']]
       :[['Message me on Discord','Send your Order ID. I reply within 6 hours.'],['Pay your invoice','I send you a PayPal link for '+money2(inv.total)+'.'],['Work starts','I send progress updates until your art is done ♡']])
