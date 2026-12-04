@@ -767,6 +767,11 @@ $$('.services .card').forEach(c=>{const p=c.querySelector(':scope>.price'),b=c.q
     $('#sdPrice').innerHTML=t?t.outerHTML.replace('<details class="addons">','<details class="addons" open>'):`<div class="sd-big">${card.querySelector('.price b').textContent}</div>`;
     $('#sdInc').innerHTML=(d.includes||[]).map(x=>`<li>${esc(x)}</li>`).join('');
     $('#sdNote').textContent=d.notes||'';$('#sdNote').hidden=!d.notes;
+    {// client reviews in the service detail (owner, 4 Dec 2026): reviews tagged data-svc for this service first (labelled), then recent studio reviews
+      const all=[...$$('#reviews .rv-card')].filter(f=>f.querySelector('blockquote'));const mine=all.filter(f=>f.dataset.svc===name),rest=all.filter(f=>f.dataset.svc!==name);
+      const pick=[...mine,...rest].slice(0,3),sc=$('.rv-avg');
+      $('#sdRv').innerHTML=pick.length?`<h4>Client reviews <a href="#reviews" data-sdclose>See all</a></h4><p class="sd-rv-n">★★★★★ ${sc?esc(sc.textContent.trim()):'4.96'} (all services)${mine.length?'':' · reviews from KeikoArts clients'}</p>`+pick.map(f=>{const nm=f.querySelector('figcaption b'),dt=f.querySelector('figcaption small');
+        return `<div class="sd-rv-it"><q>${esc(f.querySelector('blockquote').textContent.replace(/^[“"]|[”"]$/g,''))}</q><small>${esc(nm?nm.textContent:'')}${dt?' · '+esc(dt.textContent):''}${f.dataset.svc===name?`<em>${esc(name)}</em>`:''}</small></div>`;}).join(''):'';}
     $('#sdMeta').innerHTML=`<span>Price: <b>${card.querySelector('.price b').textContent}</b></span>${sv&&sv.eta?`<span>Estimated time: <b>${sv.eta}</b></span>`:''}`;
     $('#sdOrder').textContent=name==='Custom Inquiry'?'Send inquiry':'Order now';
     sd.classList.add('show');sd.setAttribute('aria-hidden','false');document.body.style.overflow='hidden';
@@ -781,6 +786,7 @@ $$('.services .card').forEach(c=>{const p=c.querySelector(':scope>.price'),b=c.q
   tr.addEventListener('scroll',()=>{const i=Math.round(tr.scrollLeft/tr.clientWidth);$$('#sdDots i').forEach((d,k)=>d.classList.toggle('on',k===i));},{passive:true});
   tr.addEventListener('click',e=>{const el=e.target.closest('[data-i]');if(!el)return;const imgs=[...tr.children].map(x=>({src:x.style.backgroundImage.slice(5,-2),cap:cur}));window.openLB(imgs,+el.dataset.i,cur);});
   $('#sdOrder').onclick=()=>{const n=cur;close();openOrder(n);};
+  $('#sdRv').addEventListener('click',e=>{if(e.target.closest('[data-sdclose]'))close();});
   $$('.card').forEach(card=>{
     const name=card.querySelector('h3')?.textContent.trim();
     const m=document.createElement('div');m.className='more';m.textContent='View details →';(card.querySelector('.card-foot')||card.querySelector('.price')).before(m);

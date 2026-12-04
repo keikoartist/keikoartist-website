@@ -1416,9 +1416,28 @@ def client_block(slug):
                     f'<a href="https://x.com/{p["user"]}/status/{p["id"]}" target="_blank" rel="noopener">{_XS}<span><b>{e(p["name"])}</b> @{p["user"]}<small>{e(p["date"])} · View post on X</small></span></a></figure>' for p in ps)
     return (f'\n  <section class="sec xpc-sec"><div class="wrap"><h2>{"What clients posted on X" if len(ps) > 1 else "A client posted on X"}</h2>'
             f'<p>Real posts by VTubers about their KeikoArts commissions. Open them on X to see for yourself.</p><div class="xpc-grid">{cards}</div></div></section>\n')
+# Client reviews on service pages (owner, 4 Dec 2026): read from the homepage #reviews cards. Reviews tagged data-svc for the
+# page's service come first (labelled with the service); the rest are recent studio reviews. Never per-service scores.
+REVIEWS = []
+_rs = SRC[SRC.index('<section id="reviews"'):]; _rs = _rs[:_rs.index('</section>')]
+for _m in re.finditer(r'<figure (?:data-svc="([^"]+)" )?class="rv-card[^"]*">(.*?)</figure>', _rs, re.S):
+    _q = re.search(r'<blockquote>(.*?)</blockquote>', _m[2], re.S); _n = re.search(r'<b>(.*?)</b><small>(.*?)</small>', _m[2], re.S)
+    if _q and _n: REVIEWS.append(dict(svc=_m[1] or '', text=html.unescape(re.sub('<[^>]+>', '', _q[1])).strip().strip('“”"'), name=html.unescape(re.sub('<[^>]+>', '', _n[1])), date=html.unescape(_n[2])))
+_RAVG = re.search(r'<span class="rv-avg">([^<]*)</span>', SRC)
+REVIEW_ON = {'custom-vtuber-model': 'VTuber', 'live2d-rigging': 'VTuber', 'custom-pngtuber-model': 'PNGTuber', 'custom-twitch-emotes': 'Emotes'}
+REVIEW_ON.update({_s[0]: _s[1] for _s in SVC_PAGES})
+def review_block(slug):
+    svc = REVIEW_ON.get(slug)
+    if not svc or not REVIEWS: return ''
+    mine = [r for r in REVIEWS if r['svc'] == svc]; pick = (mine + [r for r in REVIEWS if r['svc'] != svc])[:3]
+    cards = ''.join(f'<figure class="xpc"><blockquote>“{e(r["text"])}”</blockquote>' + (f'<span class="xpc-svc">{e(svc)}</span>' if r['svc'] == svc else '') +
+                    f'<p class="rvc-by"><b>{e(r["name"])}</b> · {e(r["date"])} · ✓ Verified review</p></figure>' for r in pick)
+    avg = e(_RAVG[1]) if _RAVG else ''
+    return (f'\n  <section class="sec xpc-sec"><div class="wrap"><h2>Client reviews</h2>'
+            f'<p>★★★★★ {avg} (all services){"" if mine else ", from KeikoArts clients"}. <a href="/#reviews">Read all reviews</a></p><div class="xpc-grid">{cards}</div></div></section>\n')
 for slug_, fn in PAGES.items():
     os.makedirs(os.path.join(ROOT, slug_), exist_ok=True)
-    _out = fn(); _cb = client_block(slug_)
+    _out = fn(); _cb = review_block(slug_) + client_block(slug_)
     if _cb:
         _i = _out.rfind('  <div class="wrap"><div class="cta">')
         _out = _out[:_i] + _cb + _out[_i:] if _i > 0 else _out

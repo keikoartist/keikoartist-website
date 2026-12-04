@@ -196,6 +196,7 @@ body.xmas header::after{height:2px!important;bottom:-2px!important}
 .xpc{margin:0;background:#fff;border:1px solid var(--line);border-radius:20px;padding:18px 20px;display:flex;flex-direction:column;gap:10px;min-width:0}
 .xpc blockquote{margin:0;font-size:15px;line-height:1.5;color:var(--ink)}
 .xpc-svc{align-self:flex-start;font-size:12px;padding:3px 10px;border-radius:999px;background:#f4eef8;color:#6b3a8f}
+.rvc-by{margin:0;font-size:13px;color:var(--muted)}.rvc-by b{color:var(--ink)}
 .xpc a{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;font-size:14px;min-width:0}
 .xpc a span{min-width:0;overflow-wrap:anywhere}.xpc a b{font-weight:600}
 .xpc a small{display:block;font-size:13px;color:var(--muted)}
