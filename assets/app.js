@@ -1065,19 +1065,39 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-notify]');
     try{if(window.kaStat)kaStat('notify');}catch(_){}
   }catch(err){m.textContent=err.message||'Connection problem, please try again.';}
   bt.disabled=false;});})();
-// Free VTuber assets (shop.json, zips in downloads/assets/; owner 4 Dec 2026: free, no checkout)
-(function(){const g=$('#shopGrid');if(!g)return;
-  fetch('shop.json').then(r=>r.json()).then(j=>{const items=(j.items||[]).filter(x=>x.file);if(!items.length){$('#shop').hidden=true;return;}
-    g.innerHTML=items.map(x=>`<div class="sh-it"><img src="${esc(x.thumb)}" alt="${esc(x.name)}, free VTube Studio item by KeikoArts" width="600" height="450" loading="lazy"><div class="sh-b"><span><b>${esc(x.name)}</b><small>Free</small></span><a class="sh-add" href="${esc(x.file)}" download="${esc(x.name)} - KeikoArts.zip" data-name="${esc(x.name)}">Download</a></div></div>`).join('');
-  }).catch(()=>{$('#shop').hidden=true;});
-  // download needs a Discord join first (owner, 4 Dec 2026): Download stays disabled until "Join" is clicked (remembered in ka_dc)
+// Free VTuber assets (shop.json; zips in lib/assets/, served by order-api.php?a=adl). Owner 4–5 Dec 2026: free, but only for
+// members of the Discord server. When Discord login is set up in admin (a=dccfg on), "Check with Discord" really checks membership
+// (a=dcstart -> Discord -> a=dcauth -> back here with ?assets=ok|join|err); otherwise the honour step (Join, then Download) stays.
+(function(){const g=$('#shopGrid');if(!g)return;let cfg={on:false,member:false},names={};
+  const url=id=>'order-api.php?a=adl&s='+encodeURIComponent(id);
+  const dlg=$('#shopDlg'),dl=$('#spDl'),msg=t=>{$('#spMsg').innerHTML=t||'';};
+  const openDlg=()=>{if(dlg.open)return;if(dlg.showModal)dlg.showModal();else dlg.setAttribute('open','');};
+  const stat=()=>{try{if(typeof KA_STAT==='function')KA_STAT('asset_dl');}catch(_){}};
   let joined=false;try{joined=localStorage.getItem('ka_dc')==='1';}catch(_){}
-  const dl=$('#spDl'),setDl=on=>{dl.setAttribute('aria-disabled',on?'false':'true');$('#spMsg').textContent=on?'Thanks for joining ♡ Your download is ready.':'';};
-  $('#spJoin').addEventListener('click',()=>{joined=true;try{localStorage.setItem('ka_dc','1');}catch(_){}setTimeout(()=>setDl(true),800);});
-  dl.addEventListener('click',e=>{if(dl.getAttribute('aria-disabled')==='true'){e.preventDefault();return;}try{if(typeof KA_STAT==='function')KA_STAT('asset_dl');}catch(_){}setTimeout(()=>{const d=$('#shopDlg');if(d.open)d.close();},400);});
-  g.addEventListener('click',e=>{const a=e.target.closest('.sh-add');if(!a)return;e.preventDefault();
-    dl.href=a.getAttribute('href');dl.setAttribute('download',a.getAttribute('download'));$('#spName').textContent=a.dataset.name||'';setDl(joined);
-    const d=$('#shopDlg');if(d.showModal)d.showModal();else d.setAttribute('open','');});
+  const setDl=on=>{dl.setAttribute('aria-disabled',on?'false':'true');};
+  const prep=id=>{$('#spName').textContent=names[id]||'';dl.dataset.sid=id;
+    if(cfg.on){dl.href='order-api.php?a=dcstart&s='+encodeURIComponent(id);dl.removeAttribute('download');dl.firstChild.textContent='2 · Check with Discord · ';setDl(true);
+      {const sub=$('#shopDlg .qd-sub');if(sub)sub.textContent='The free assets are a gift for members of the KeikoArts Discord server. Join first, then log in with Discord so the site can check it (it only sees your name and server list).';}}
+    else{dl.href=url(id);dl.setAttribute('download','');setDl(joined);msg(joined?'Thanks for joining ♡ Your download is ready.':'');}};
+  Promise.all([fetch('shop.json').then(r=>r.json()),fetch('order-api.php?a=dccfg',{cache:'no-store'}).then(r=>r.ok?r.json():{}).catch(()=>({}))]).then(([j,c])=>{
+    cfg={on:!!(c&&c.on),member:!!(c&&c.member)};const items=(j.items||[]).filter(x=>x.file);if(!items.length){$('#shop').hidden=true;return;}
+    items.forEach(x=>names[x.id]=x.name);
+    g.innerHTML=items.map(x=>`<div class="sh-it"><img src="${esc(x.thumb)}" alt="${esc(x.name)}, free VTube Studio item by KeikoArts" width="600" height="450" loading="lazy"><div class="sh-b"><span><b>${esc(x.name)}</b><small>Free</small></span><a class="sh-add" href="${url(x.id)}" data-sid="${esc(x.id)}">Download</a></div></div>`).join('');
+    // coming back from the Discord check
+    const q=new URLSearchParams(location.search),r=q.get('assets'),id=q.get('dl');
+    if(r){try{history.replaceState(null,'',location.pathname+'#shop');}catch(_){}
+      if(id&&names[id])prep(id);
+      if(r==='ok'){cfg.member=true;if(id&&names[id]){stat();location.href=url(id);}msg('<b>Welcome, member ♡</b> Your download is starting. All free assets are unlocked on this device for 30 days.');if(id&&names[id]){setDl(true);dl.href=url(id);dl.firstChild.textContent='2 · Download again ';}openDlg();}
+      else if(r==='join'){msg('<b>Almost!</b> Your Discord account is not in the KeikoArts server yet. Tap <b>Join</b>, accept the invite, then tap <b>Check</b> again.');openDlg();}
+      else if(r==='login'&&id&&names[id]){openDlg();}
+      else if(r==='cancel'){msg('Discord login was cancelled. Tap Check again when you are ready.');openDlg();}
+      else if(r==='err'){msg('The Discord check did not work this time. Please try again, or ask on Discord.');openDlg();}}
+  }).catch(()=>{$('#shop').hidden=true;});
+  $('#spJoin').addEventListener('click',()=>{joined=true;try{localStorage.setItem('ka_dc','1');}catch(_){}if(!cfg.on)setTimeout(()=>{setDl(true);msg('Thanks for joining ♡ Your download is ready.');},800);});
+  dl.addEventListener('click',e=>{if(dl.getAttribute('aria-disabled')==='true'){e.preventDefault();return;}if(!cfg.on||cfg.member){stat();setTimeout(()=>{if(dlg.open)dlg.close();},400);}});
+  g.addEventListener('click',e=>{const a=e.target.closest('.sh-add');if(!a)return;e.preventDefault();const id=a.dataset.sid;
+    if(cfg.on&&cfg.member){stat();location.href=url(id);return;}   // already checked: download right away
+    msg('');prep(id);openDlg();});
 })();
 // header currency picker (like Auren's): prices on the page show as "≈ €…" in the chosen currency; invoices, cart totals and PayPal stay in USD
 (function(){const sel=$('#curSel');if(!sel)return;

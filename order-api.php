@@ -52,7 +52,7 @@ function fail(int $code, string $msg): void {
   jout($code, ['error' => $msg]);
 }
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST' && !in_array($_GET['a'] ?? '', ['pdf', 'pay', 'track', 'cartget', 'cartremind', 'queue', 'coupon', 'promo', 'reviews', 'dl', 'unwait', 'sdl', 'shop'], true)) fail(405, 'POST only');   // GET only for the invoice PDF, pay and tracking links
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' && !in_array($_GET['a'] ?? '', ['pdf', 'pay', 'track', 'cartget', 'cartremind', 'queue', 'coupon', 'promo', 'reviews', 'dl', 'unwait', 'sdl', 'shop', 'dccfg', 'dcstart', 'dcauth', 'adl'], true)) fail(405, 'POST only');   // GET only for the invoice PDF, pay and tracking links
 $hostHdr = strtolower($_SERVER['HTTP_HOST'] ?? '');
 $host = preg_replace('/:\d+$/', '', $hostHdr);
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
@@ -669,6 +669,76 @@ function shop_deliver(array $o, array $cfg, string $site): bool {   // email the
   db()->prepare("UPDATE orders SET status = 'done', stage = 'Final files', stage_at = ?, delivery = ?, updated = ? WHERE id = ?")->execute([$now, json_encode(['at' => $now, 'shop' => 1, 'mailed' => $mailed ? 1 : 0]), $now, $o['id']]);
   if ($hook = discord_hook($cfg)) discord_post($hook, ['content' => "🛍 Assets sold and delivered: {$o['id']} · " . implode(', ', array_map(function ($x) use ($items) { return $items[$x]['name']; }, $ids)) . ' · ' . money2((float)$o['total']) . ($mailed ? ' · download email sent' : ' · download email NOT sent (the order page still has the links)')]);
   return $mailed;
+}
+/* =================== free assets: "join my Discord server" checked for real (owner, 5 Dec 2026) ===================
+   The visitor logs in with Discord (OAuth2, scopes identify + guilds); the server checks that the KeikoArts server is in their
+   server list and then sets a signed cookie (30 days). The zips live in lib/assets/ (blocked from the web by lib/.htaccess) and are
+   served only by a=adl. Client ID + Client Secret are typed by Keiko in admin -> Settings (settings.json, never in git).
+   Not set up yet -> the old honour-system step (Join button, then Download) stays and a=adl serves the file. */
+define('DC_INVITE', 'FbgWxMPjf');
+function dc_cfg(): array { $s = settings(); $i = (string)($s['dc_client_id'] ?? ''); $k = (string)($s['dc_secret'] ?? ''); return ($i !== '' && $k !== '') ? [$i, $k] : []; }
+function dc_http(string $url, ?array $post = null, string $bearer = ''): array {
+  if (!function_exists('curl_init')) return [0, null];
+  $ch = curl_init($url); $h = ['Accept: application/json', 'User-Agent: KeikoArtsSite (https://keikoartist.com, 1.0)'];
+  if ($bearer !== '') $h[] = 'Authorization: Bearer ' . $bearer;
+  $o = [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_HTTPHEADER => $h];
+  if ($post !== null) { $o[CURLOPT_POST] = true; $o[CURLOPT_POSTFIELDS] = http_build_query($post); }
+  curl_setopt_array($ch, $o); $r = curl_exec($ch); $c = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+  return [$c, is_string($r) ? json_decode($r, true) : null];
+}
+function dc_guild(): string {   // the KeikoArts server id, read once from the public invite and remembered
+  $s = settings(); if (preg_match('/^\d{15,22}$/', (string)($s['dc_guild'] ?? ''))) return (string)$s['dc_guild'];
+  [$c, $j] = dc_http('https://discord.com/api/v10/invites/' . DC_INVITE);
+  $g = (string)($j['guild']['id'] ?? ($j['guild_id'] ?? ''));
+  if (!preg_match('/^\d{15,22}$/', $g)) return '';
+  $s['dc_guild'] = $g; save_settings($s); return $g;
+}
+function dc_ok(array $cfg): bool {   // signed "is a member" cookie
+  $v = (string)($_COOKIE['ka_dcok'] ?? '');
+  if (!preg_match('/^(\d{10})\.([a-f0-9]{64})$/', $v, $m) || (int)$m[1] < time()) return false;
+  return hash_equals(hash_hmac('sha256', 'dcok|' . $m[1], admin_key($cfg)), $m[2]);
+}
+function dc_redirect_uri(string $site): string { return $site . 'order-api.php?a=dcauth'; }
+function dc_back(string $site, string $q) { header('Cache-Control: no-store'); header('Location: ' . $site . '?' . $q . '#shop', true, 302); exit; }
+function asset_ok(string $sid): bool { return (bool)preg_match('/^[a-z0-9-]{2,40}$/', $sid) && is_file(__DIR__ . '/lib/assets/' . $sid . '.zip'); }
+if (($_GET['a'] ?? '') === 'dccfg') { header('Cache-Control: no-store'); jout(200, ['on' => (bool)dc_cfg(), 'member' => dc_ok($cfg)]); }
+if (($_GET['a'] ?? '') === 'dcstart') {
+  rate_limit('dcstart:' . client_ip(), 30, 3600);
+  $dc = dc_cfg(); $sid = (string)($_GET['s'] ?? ''); if (!asset_ok($sid)) $sid = '';
+  if (!$dc) dc_back($SITE, 'assets=off');
+  $st = bin2hex(random_bytes(12));
+  setcookie('ka_dcst', $st . '.' . $sid, ['expires' => time() + 600, 'path' => '/', 'secure' => strpos($SITE, 'https:') === 0, 'httponly' => true, 'samesite' => 'Lax']);
+  header('Cache-Control: no-store');
+  header('Location: https://discord.com/oauth2/authorize?' . http_build_query(['client_id' => $dc[0], 'response_type' => 'code', 'scope' => 'identify guilds', 'redirect_uri' => dc_redirect_uri($SITE), 'state' => $st, 'prompt' => 'none']), true, 302); exit;
+}
+if (($_GET['a'] ?? '') === 'dcauth') {
+  rate_limit('dcauth:' . client_ip(), 30, 3600);
+  $dc = dc_cfg(); if (!$dc) dc_back($SITE, 'assets=off');
+  [$st, $sid] = array_pad(explode('.', (string)($_COOKIE['ka_dcst'] ?? ''), 2), 2, '');
+  setcookie('ka_dcst', '', ['expires' => time() - 3600, 'path' => '/']);
+  $dl = asset_ok($sid) ? '&dl=' . $sid : '';
+  if (!empty($_GET['error'])) dc_back($SITE, 'assets=cancel' . $dl);
+  if ($st === '' || !hash_equals($st, (string)($_GET['state'] ?? '')) || !preg_match('/^[A-Za-z0-9]{10,64}$/', (string)($_GET['code'] ?? ''))) dc_back($SITE, 'assets=err' . $dl);
+  [$c, $t] = dc_http('https://discord.com/api/v10/oauth2/token', ['client_id' => $dc[0], 'client_secret' => $dc[1], 'grant_type' => 'authorization_code', 'code' => (string)$_GET['code'], 'redirect_uri' => dc_redirect_uri($SITE)]);
+  $tok = (string)($t['access_token'] ?? ''); if ($c !== 200 || $tok === '') dc_back($SITE, 'assets=err' . $dl);
+  [$c2, $gs] = dc_http('https://discord.com/api/v10/users/@me/guilds', null, $tok);
+  $g = dc_guild(); if ($c2 !== 200 || !is_array($gs) || $g === '') dc_back($SITE, 'assets=err' . $dl);
+  $in = false; foreach ($gs as $x) if ((string)($x['id'] ?? '') === $g) { $in = true; break; }
+  if (!$in) dc_back($SITE, 'assets=join' . $dl);
+  $exp = time() + 30 * 86400; $sec = strpos($SITE, 'https:') === 0;
+  setcookie('ka_dcok', $exp . '.' . hash_hmac('sha256', 'dcok|' . $exp, admin_key($cfg)), ['expires' => $exp, 'path' => '/', 'secure' => $sec, 'httponly' => true, 'samesite' => 'Lax']);
+  dc_back($SITE, 'assets=ok' . $dl);
+}
+if (($_GET['a'] ?? '') === 'adl') {   // download one free asset (only for checked Discord members once Discord login is set up)
+  rate_limit('adl:' . client_ip(), 60, 3600);
+  $sid = (string)($_GET['s'] ?? ''); if (!asset_ok($sid)) { http_response_code(404); page('Download not found', '<h1>Download not found</h1><p><a class="back" href="/#shop">Back to the free assets</a></p>', true); }
+  if (dc_cfg() && !dc_ok($cfg)) dc_back($SITE, 'assets=login&dl=' . $sid);
+  $p = __DIR__ . '/lib/assets/' . $sid . '.zip';
+  $nm = $sid; foreach ((array)(json_decode((string)@file_get_contents(__DIR__ . '/shop.json'), true)['items'] ?? []) as $it) if (($it['id'] ?? '') === $sid) $nm = preg_replace('/[^A-Za-z0-9 -]/', '', (string)$it['name']);
+  while (ob_get_level()) ob_end_clean();
+  header('Content-Type: application/zip'); header('Content-Length: ' . filesize($p)); header('X-Content-Type-Options: nosniff'); header('Cache-Control: private, no-store');
+  header('Content-Disposition: attachment; filename="' . $nm . ' - KeikoArts.zip"');
+  readfile($p); exit;
 }
 if (($_GET['a'] ?? '') === 'shop') {   // public: which assets can be bought now (zip uploaded in admin)
   header('Cache-Control: public, max-age=300');
@@ -1540,7 +1610,8 @@ switch ($action) {
     $mc = smtp_cfg();
     jout(200, ['discord_set' => $h !== '', 'discord_hint' => $h ? substr($h, 0, 40) . '…' . substr($h, -4) : '', 'from_config' => preg_match(HOOK_RE, (string)($cfg['discord_webhook'] ?? '')) === 1,
                'mail_set' => (bool)$mc, 'mail_user' => $mc ? $mc[0] : '',
-               'promo_set' => preg_match(HOOK_RE, (string)(settings()['promo_webhook'] ?? '')) === 1, 'promo_last' => (int)(settings()['promo_last'] ?? 0)]);   // the App Password itself is never sent back
+               'promo_set' => preg_match(HOOK_RE, (string)(settings()['promo_webhook'] ?? '')) === 1, 'promo_last' => (int)(settings()['promo_last'] ?? 0),
+               'dc_set' => (bool)dc_cfg(), 'dc_client_id' => (string)(settings()['dc_client_id'] ?? ''), 'dc_redirect' => dc_redirect_uri($SITE)]);   // the App Password itself is never sent back
   }
   case 'settings_set': {
     $h = trim((string)($in['discord_webhook'] ?? ''));
@@ -1548,6 +1619,14 @@ switch ($action) {
     $s = settings(); if ($h === '') unset($s['discord_webhook']); else $s['discord_webhook'] = $h;
     if (!save_settings($s)) fail(500, 'Could not save the setting on the server.');
     jout(200, ['discord_set' => $h !== '']);
+  }
+  case 'dc_set': {   // Discord login for the free assets: Client ID + Client Secret from discord.com/developers (the secret is never sent back)
+    $id = trim((string)($in['dc_client_id'] ?? '')); $k = trim((string)($in['dc_secret'] ?? '')); $s = settings();
+    if ($id === '' && $k === '') { unset($s['dc_client_id'], $s['dc_secret']); if (!save_settings($s)) fail(500, 'Could not save the setting on the server.'); jout(200, ['dc_set' => false]); }
+    if (!preg_match('/^\d{15,22}$/', $id)) fail(400, 'The Client ID is a long number (Discord Developer Portal → your app → OAuth2).');
+    if (!preg_match('/^[A-Za-z0-9_-]{20,80}$/', $k)) fail(400, 'That does not look like a Client Secret. Press "Reset Secret" in OAuth2 and copy the new one.');
+    $s['dc_client_id'] = $id; $s['dc_secret'] = $k; if (!save_settings($s)) fail(500, 'Could not save the setting on the server.');
+    jout(200, ['dc_set' => true, 'guild' => dc_guild() !== '']);
   }
   case 'mail_set': {   // Gmail address + App Password for sending emails to clients; checked with Gmail before it is saved
     $u = strtolower(trim((string)($in['gmail_user'] ?? ''))); $pw = preg_replace('/\s+/', '', (string)($in['gmail_pass'] ?? ''));

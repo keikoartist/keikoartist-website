@@ -1,4 +1,4 @@
 keikoarts-config.php
 chat-data/
 *.zip
-!downloads/assets/*.zip
+!lib/assets/*.zip

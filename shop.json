@@ -1,5 +1,5 @@
 {
- "_note": "Free VTuber assets (owner, 4 Dec 2026: free downloads, no checkout). Zips in downloads/assets/<id>.zip. Set a price > 0 only if the owner wants paid checkout again (needs the zip uploaded in admin, see CLAUDE.md).",
+ "_note": "Free VTuber assets (owner, 4-5 Dec 2026). Zips in lib/assets/<id>.zip (blocked from the web by lib/.htaccess), downloaded only through order-api.php?a=adl, which checks Discord membership once Discord login is set up in admin. Price 0 = free.",
  "currency": "USD",
  "items": [
   {
@@ -10,7 +10,7 @@
    "physics": false,
    "img": "images/shop/chef-hat.webp",
    "thumb": "images/shop/t/chef-hat.webp",
-   "file": "downloads/assets/chef-hat.zip"
+   "file": "lib/assets/chef-hat.zip"
   },
   {
    "id": "cowboy-hat",
@@ -20,7 +20,7 @@
    "physics": false,
    "img": "images/shop/cowboy-hat.webp",
    "thumb": "images/shop/t/cowboy-hat.webp",
-   "file": "downloads/assets/cowboy-hat.zip"
+   "file": "lib/assets/cowboy-hat.zip"
   },
   {
    "id": "pirate-hat",
@@ -30,7 +30,7 @@
    "physics": false,
    "img": "images/shop/pirate-hat.webp",
    "thumb": "images/shop/t/pirate-hat.webp",
-   "file": "downloads/assets/pirate-hat.zip"
+   "file": "lib/assets/pirate-hat.zip"
   },
   {
    "id": "polka-dot-bandana",
@@ -40,7 +40,7 @@
    "physics": true,
    "img": "images/shop/polka-dot-bandana.webp",
    "thumb": "images/shop/t/polka-dot-bandana.webp",
-   "file": "downloads/assets/polka-dot-bandana.zip"
+   "file": "lib/assets/polka-dot-bandana.zip"
   },
   {
    "id": "heart-frame",
@@ -50,7 +50,7 @@
    "physics": true,
    "img": "images/shop/heart-frame.webp",
    "thumb": "images/shop/t/heart-frame.webp",
-   "file": "downloads/assets/heart-frame.zip"
+   "file": "lib/assets/heart-frame.zip"
   },
   {
    "id": "cat-mouth-mask",
@@ -60,7 +60,7 @@
    "physics": true,
    "img": "images/shop/cat-mouth-mask.webp",
    "thumb": "images/shop/t/cat-mouth-mask.webp",
-   "file": "downloads/assets/cat-mouth-mask.zip"
+   "file": "lib/assets/cat-mouth-mask.zip"
   },
   {
    "id": "headphones",
@@ -70,7 +70,7 @@
    "physics": true,
    "img": "images/shop/headphones.webp",
    "thumb": "images/shop/t/headphones.webp",
-   "file": "downloads/assets/headphones.zip"
+   "file": "lib/assets/headphones.zip"
   },
   {
    "id": "leather-collar-tie",
@@ -80,7 +80,7 @@
    "physics": true,
    "img": "images/shop/leather-collar-tie.webp",
    "thumb": "images/shop/t/leather-collar-tie.webp",
-   "file": "downloads/assets/leather-collar-tie.zip"
+   "file": "lib/assets/leather-collar-tie.zip"
   },
   {
    "id": "utility-belt",
@@ -90,7 +90,7 @@
    "physics": true,
    "img": "images/shop/utility-belt.webp",
    "thumb": "images/shop/t/utility-belt.webp",
-   "file": "downloads/assets/utility-belt.zip"
+   "file": "lib/assets/utility-belt.zip"
   }
  ]
 }

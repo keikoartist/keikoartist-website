@@ -328,10 +328,14 @@ select{padding:5px 9px;border-radius:8px;font-size:12px}
     <div class="set-btns"><button class="btn" type="button" id="hookSave">Save</button><button class="btn ghost" type="button" id="hookTest">Send test</button><button class="btn ghost" type="button" id="hookDel" hidden>Remove</button></div>
     <div class="set-msg" id="setMsg" role="status"></div>
     <hr class="set-hr">
-    <h3>🛍 Shop files (VTuber assets)</h3>
-    <p class="muted">Upload the .zip of each asset once. Buyers can download it only after PayPal confirms their payment; the download link comes by email and on their order page. Max 9 MB per file.</p>
-    <div class="shop-files" id="shopFiles">Loading…</div>
-    <div class="set-msg" id="shopMsg" role="status"></div>
+    <h3>🎁 Free assets: check "joined my Discord"</h3>
+    <p class="muted">Visitors log in with Discord before downloading a free asset. The site checks that they are in your KeikoArts server; if not, it asks them to join first. Nothing is posted and no messages are read: Discord only shares their name and server list for this check.</p>
+    <div class="set-status" id="dcStatus">Checking…</div>
+    <ol class="set-steps"><li>Open <b>discord.com/developers/applications</b> → <b>New Application</b> → name it "KeikoArts website".</li><li>Go to <b>OAuth2</b> → <b>Redirects</b> → <b>Add Redirect</b> and paste: <code id="dcRedir">https://keikoartist.com/order-api.php?a=dcauth</code> → <b>Save Changes</b>.</li><li>On the same page copy the <b>Client ID</b>, press <b>Reset Secret</b> and copy the <b>Client Secret</b>. Paste both below and tap <b>Save</b>.</li></ol>
+    <input id="dcId" placeholder="Client ID (a long number)" autocomplete="off" spellcheck="false" inputmode="numeric">
+    <input id="dcSecret" type="password" placeholder="Client Secret" autocomplete="off" spellcheck="false">
+    <div class="set-btns"><button class="btn" type="button" id="dcSave">Save</button><button class="btn ghost" type="button" id="dcDel" hidden>Turn off</button></div>
+    <div class="set-msg" id="dcMsg" role="status"></div>
     <hr class="set-hr">
     <h3>📣 Automatic posts in your Discord server</h3>
     <p class="muted">Every 2 days at 19:00 WIB a short post goes to a channel in <b>your own</b> server (for example #announcements): open slots, Christmas deadline, start small, debut packages, with real prices and a link counted as "discord" in your stats. Only your own server: posting ads in other people's servers is against Discord's rules.</p>
@@ -835,6 +839,7 @@ async function loadSettings(){loadShop();
     $('#hookDel').hidden=!j.discord_set||j.from_config;$('#hookTest').hidden=!j.discord_set;
     const ms=$('#mailStatus');ms.className='set-status'+(j.mail_set?' on':'');ms.textContent=j.mail_set?'✅ Sending from '+j.mail_user:'⚪ Not set up yet (emails go through a backup service and may land in spam)';
     $('#mailTest').hidden=$('#mailDel').hidden=!j.mail_set;if(j.mail_user)$('#mailUser').value=j.mail_user;
+    {const d=$('#dcStatus');d.className='set-status'+(j.dc_set?' on':'');d.textContent=j.dc_set?'✅ On: downloads need a Discord login + membership':'⚪ Off: visitors only press "Join" before downloading (not checked)';$('#dcDel').hidden=!j.dc_set;if(j.dc_client_id)$('#dcId').value=j.dc_client_id;if(j.dc_redirect)$('#dcRedir').textContent=j.dc_redirect;}
     const ps=$('#promoStatus');ps.className='set-status'+(j.promo_set?' on':'');ps.textContent=j.promo_set?'✅ On'+(j.promo_last?' · last post '+fmt(j.promo_last):' · first post at the next 19:00 WIB'):'⚪ Off';$('#promoNow').hidden=$('#promoDel').hidden=!j.promo_set;
   }catch(e){if(e.message!=='login')st.textContent=e.message;}
 }
@@ -846,6 +851,10 @@ $('#hookSave').onclick=async()=>{const v=$('#hookUrl').value.trim();if(!v){setMs
 $('#hookTest').onclick=async()=>{setMsg('Sending a test message…',true);try{await oapi({action:'settings_test'});setMsg('Test message sent ✓ Check your Discord channel.',true);}catch(e){if(e.message!=='login')setMsg(e.message);}};
 $('#hookDel').onclick=async()=>{try{await oapi({action:'settings_set',discord_webhook:''});setMsg('Removed.',true);loadSettings();}catch(e){if(e.message!=='login')setMsg(e.message);}};
 
+function dcMsg(t,ok){const m=$('#dcMsg');m.textContent=t||'';m.classList.toggle('ok',!!ok);}
+$('#dcSave').onclick=async()=>{const id=$('#dcId').value.trim(),k=$('#dcSecret').value.trim();if(!id||!k){dcMsg('Paste the Client ID and the Client Secret first.');return;}
+  dcMsg('Saving…',true);try{const r=await oapi({action:'dc_set',dc_client_id:id,dc_secret:k});$('#dcSecret').value='';dcMsg(r.guild?'Saved ✓ Try it: open a free asset on the site and press "Check with Discord".':'Saved ✓ (the server id will be read from your invite on the first check)',true);loadSettings();}catch(e){if(e.message!=='login')dcMsg(e.message);}};
+$('#dcDel').onclick=async()=>{try{await oapi({action:'dc_set',dc_client_id:'',dc_secret:''});dcMsg('Turned off.',true);loadSettings();}catch(e){if(e.message!=='login')dcMsg(e.message);}};
 function promoMsg(t,ok){const m=$('#promoMsg');m.textContent=t||'';m.classList.toggle('ok',!!ok);}
 $('#promoSave').onclick=async()=>{const v=$('#promoUrl').value.trim();if(!v){promoMsg('Paste the webhook link first.');return;}
   promoMsg('Saving…',true);try{await oapi({action:'promo_set',promo_webhook:v});$('#promoUrl').value='';promoMsg('Saved ✓ Tap "Post one now" to see the first post.',true);loadSettings();}catch(e){if(e.message!=='login')promoMsg(e.message);}};
