@@ -1390,6 +1390,10 @@ def guide_xmas():
     ]
     title = 'Christmas VTuber Commissions | KeikoArts'
     desc = 'Christmas VTuber commissions at KeikoArts: Live2D models, PNGTubers and emotes, each done within 3 weeks (rush delivery on request), plus a Christmas wheel with a free extra.'   # no date here: search snippets stay long after the order-by date
+    if datetime.date.today().isoformat() > order_by:   # after the order-by date: the late wording is in the HTML itself (search engines, no-JS), not only swapped by the script
+        body = re.sub(r'(<h1 class="serif" id="xmH1">).*?(</h1>)', r'\1Christmas VTuber Commissions\2', body, count=1)
+        body = re.sub(r'(<p class="lead" id="xmLead">).*?(</p>)', lambda m: m[1] + 'The regular order-by date for Christmas has passed. Rush delivery (+25%) takes about half the usual time: ask on Discord first whether your model can still be ready before Christmas. Every visitor can also spin the Christmas wheel once for a free extra.' + m[2], body, count=1)
+        body = body.replace('Want your model before Christmas?', 'Still hoping for Christmas?').replace('Order by ' + fmt(order_by) + ', or ask first on Discord.', 'Ask on Discord about rush delivery, or order now: every commission is done within 3 weeks.')
     return page('christmas', title, desc, 'Christmas VTuber Commissions', 'Christmas', body, faq, GALLERY["VTuber"][0], 'VTuber', eyebrow='KeikoArts · Christmas')
 
 PAGES = {'custom-vtuber-model': custom_vtuber, 'live2d-rigging': rigging, 'custom-pngtuber-model': pngtuber, 'custom-twitch-emotes': emotes,
