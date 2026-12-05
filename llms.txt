@@ -18,6 +18,9 @@
 - VTuber pet: Pet art $63; Pet art + rig $110
 - Others (from): Custom PFP $36, Banner $45, VTuber Logo $30, Stream Overlay $45, Background $100
 
+## Free VTuber assets
+Free VTube Studio items drawn and rigged by hand, for members of the KeikoArts Discord server (join, then download): Chef Hat, Cowboy Hat, Pirate Hat, Polka Dot Bandana, Heart Frame, Cat Mouth Mask, Headphones, Leather Collar Tie, Utility Belt. https://keikoartist.com/#shop
+
 ## Pages
 - [Custom VTuber model](https://keikoartist.com/custom-vtuber-model/): what is included, sizes, rigging, timeline
 - [Live2D rigging](https://keikoartist.com/live2d-rigging/): rig only for your own art, VTube Studio file, showcase videos

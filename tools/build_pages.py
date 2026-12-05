@@ -1466,6 +1466,8 @@ sm = ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemap
 open(os.path.join(ROOT, 'sitemap.xml'), 'w', encoding='utf-8').write(sm)
 # llms.txt: a plain summary for AI assistants (ChatGPT, Claude, Perplexity...) built from the same data as the site
 def _pk(n): return '; '.join(f'{p[0]} {money(p[1])}' + (' each' if SERVICES[n].get('qty') else '') for p in SERVICES[n]['packages'])
+_SHOPJ = json.load(open(os.path.join(ROOT, 'shop.json'), encoding='utf-8')) if os.path.exists(os.path.join(ROOT, 'shop.json')) else {}
+_SHOP_LINE = ('Free VTube Studio items drawn and rigged by hand, for members of the KeikoArts Discord server (join, then download): ' + ', '.join(x['name'] for x in _SHOPJ.get('items', []) if not x.get('price')) + '. https://keikoartist.com/#shop') if _SHOPJ.get('items') else ''
 llms = f"""# KeikoArts (keikoartist.com)
 
 > KeikoArts is Keiko's VTuber art and Live2D studio: original anime VTuber models drawn by hand from scratch (no AI) and rigged in Live2D, ready for VTube Studio, plus PNGTubers, emotes, banners, logos and stream assets. Style: cute meets gothic. 200+ commissions completed. Prices in USD; a 13% PayPal fee is added on every invoice. Every commission is done within 3 weeks.
@@ -1485,6 +1487,9 @@ llms = f"""# KeikoArts (keikoartist.com)
 - Chibi VTuber: {_pk('Chibi VTuber')}
 - VTuber pet: {_pk('VTuber Pet')}
 - Others (from): {', '.join(f"{n} {money(SERVICES[n]['from'])}" for n in ['Custom PFP', 'Banner', 'VTuber Logo', 'Stream Overlay', 'Background'])}
+
+## Free VTuber assets
+{_SHOP_LINE}
 
 ## Pages
 - [Custom VTuber model]({SITE}custom-vtuber-model/): what is included, sizes, rigging, timeline
