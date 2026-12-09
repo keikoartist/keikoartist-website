@@ -700,6 +700,24 @@ function dc_ok(array $cfg): bool {   // signed "is a member" cookie
 }
 function dc_redirect_uri(string $site): string { return $site . 'order-api.php?a=dcauth'; }
 function dc_back(string $site, string $q) { header('Cache-Control: no-store'); header('Location: ' . $site . '?' . $q . '#shop', true, 302); exit; }
+/* Discord bot (admin -> Settings): sends the invoice to a client's Discord DMs. The token lives only in settings.json. */
+function dc_bot(): string { $t = (string)(settings()['dc_bot'] ?? ''); return preg_match('/^[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{20,}$/', $t) ? $t : ''; }
+function dc_bot_api(string $method, string $path, ?array $json = null, string $tok = ''): array {
+  $tok = $tok !== '' ? $tok : dc_bot(); if ($tok === '' || !function_exists('curl_init')) return [0, null];
+  $ch = curl_init('https://discord.com/api/v10' . $path);
+  $h = ['Accept: application/json', 'Authorization: Bot ' . $tok, 'User-Agent: DiscordBot (https://keikoartist.com, 1.0)'];
+  $o = [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_CUSTOMREQUEST => $method];
+  if ($json !== null) { $h[] = 'Content-Type: application/json'; $o[CURLOPT_POSTFIELDS] = json_encode($json, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); }
+  $o[CURLOPT_HTTPHEADER] = $h; curl_setopt_array($ch, $o); $r = curl_exec($ch); $c = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+  return [$c, is_string($r) ? json_decode($r, true) : null];
+}
+/* Discord username from the order's Social field ("Discord: @name" or an old plain name); '' when the client gave another platform */
+function dc_user_of(array $o): string {
+  $v = trim((string)($o['discord'] ?? ''));
+  if (preg_match('/^(Instagram|X \(Twitter\)|X|Twitter|TikTok|Other)\s*:/i', $v)) return '';
+  $v = preg_replace('/^Discord\s*:\s*/i', '', $v); $v = ltrim(trim($v), '@'); $v = preg_replace('/#0$/', '', $v);
+  return preg_match('/^[A-Za-z0-9_.]{2,32}(#\d{4})?$/', $v) ? strtolower($v) : '';
+}
 function asset_ok(string $sid): bool { return (bool)preg_match('/^[a-z0-9-]{2,40}$/', $sid) && is_file(__DIR__ . '/lib/assets/' . $sid . '.zip'); }
 if (($_GET['a'] ?? '') === 'dccfg') { header('Cache-Control: no-store'); jout(200, ['on' => (bool)dc_cfg(), 'member' => dc_ok($cfg)]); }
 if (($_GET['a'] ?? '') === 'dcstart') {
@@ -1611,7 +1629,8 @@ switch ($action) {
     jout(200, ['discord_set' => $h !== '', 'discord_hint' => $h ? substr($h, 0, 40) . '…' . substr($h, -4) : '', 'from_config' => preg_match(HOOK_RE, (string)($cfg['discord_webhook'] ?? '')) === 1,
                'mail_set' => (bool)$mc, 'mail_user' => $mc ? $mc[0] : '',
                'promo_set' => preg_match(HOOK_RE, (string)(settings()['promo_webhook'] ?? '')) === 1, 'promo_last' => (int)(settings()['promo_last'] ?? 0),
-               'dc_set' => (bool)dc_cfg(), 'dc_client_id' => (string)(settings()['dc_client_id'] ?? ''), 'dc_redirect' => dc_redirect_uri($SITE)]);   // the App Password itself is never sent back
+               'dc_set' => (bool)dc_cfg(), 'dc_client_id' => (string)(settings()['dc_client_id'] ?? ''), 'dc_redirect' => dc_redirect_uri($SITE),
+               'bot_set' => dc_bot() !== '', 'bot_name' => (string)(settings()['dc_bot_name'] ?? ''), 'bot_invite' => ($bi = (string)(settings()['dc_bot_id'] ?? '')) !== '' ? 'https://discord.com/oauth2/authorize?client_id=' . $bi . '&scope=bot&permissions=0' : '']);   // the App Password itself is never sent back
   }
   case 'settings_set': {
     $h = trim((string)($in['discord_webhook'] ?? ''));
@@ -1627,6 +1646,41 @@ switch ($action) {
     if (!preg_match('/^[A-Za-z0-9_-]{20,80}$/', $k)) fail(400, 'That does not look like a Client Secret. Press "Reset Secret" in OAuth2 and copy the new one.');
     $s['dc_client_id'] = $id; $s['dc_secret'] = $k; if (!save_settings($s)) fail(500, 'Could not save the setting on the server.');
     jout(200, ['dc_set' => true, 'guild' => dc_guild() !== '']);
+  }
+  case 'bot_set': {   // Discord bot token for "Send to client's Discord" (checked with Discord, never sent back)
+    $t = trim((string)($in['token'] ?? '')); $s = settings();
+    if ($t === '') { unset($s['dc_bot'], $s['dc_bot_id'], $s['dc_bot_name']); if (!save_settings($s)) fail(500, 'Could not save the setting on the server.'); jout(200, ['bot_set' => false]); }
+    if (!preg_match('/^[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{20,}$/', $t)) fail(400, 'That does not look like a bot token. In the Developer Portal open Bot → Reset Token and copy the new one.');
+    [$c, $j] = dc_bot_api('GET', '/users/@me', null, $t);
+    if ($c === 401) fail(400, 'Discord says this token is wrong. Press Reset Token in the Bot page and paste the new one.');
+    if ($c !== 200 || empty($j['id'])) fail(502, "Discord could not be reached (HTTP $c). Please try again.");
+    $s['dc_bot'] = $t; $s['dc_bot_id'] = (string)$j['id']; $s['dc_bot_name'] = (string)($j['username'] ?? 'bot');
+    if (!save_settings($s)) fail(500, 'Could not save the setting on the server.');
+    jout(200, ['bot_set' => true, 'bot_name' => $s['dc_bot_name'], 'bot_invite' => 'https://discord.com/oauth2/authorize?client_id=' . $s['dc_bot_id'] . '&scope=bot&permissions=0']);
+  }
+  case 'dm_client': {   // "Send to client's Discord": the bot finds the client in Keiko's server and sends the invoice message as a DM
+    $o = order_row((string)($in['id'] ?? ''));
+    if (dc_bot() === '') fail(400, 'The Discord bot is not set up yet. Open ⚙️ Settings → "Send invoices to Discord DMs".');
+    $msg = trim(str_replace("\r", '', (string)($in['message'] ?? ''))); if ($msg === '') fail(400, 'The message is empty.');
+    if (mb_strlen($msg) > 1900) $msg = mb_substr($msg, 0, 1900) . '…';
+    $u = strtolower(ltrim(trim((string)($in['user'] ?? '')), '@')); if ($u === '') $u = dc_user_of($o);
+    $u = preg_replace('/#0$/', '', $u);
+    if (!preg_match('/^[a-z0-9_.]{2,32}(#\d{4})?$/', $u)) fail(400, 'Type the client\'s Discord username (the order\'s Social is not a Discord name).');
+    $g = dc_guild(); if ($g === '') fail(502, 'Your Discord server could not be found from the invite link. Please try again.');
+    $name = explode('#', $u)[0];
+    [$c, $list] = dc_bot_api('GET', '/guilds/' . $g . '/members/search?' . http_build_query(['query' => $name, 'limit' => 25]));
+    if ($c === 403 || $c === 404) fail(400, 'The bot is not in your server yet. Use "Add the bot to my server" in ⚙️ Settings first.');
+    if ($c !== 200 || !is_array($list)) fail(502, "Discord did not answer the member search (HTTP $c). Please try again.");
+    $hit = null;
+    foreach ($list as $m) { $us = $m['user'] ?? []; if (strtolower((string)($us['username'] ?? '')) === $name) { $hit = $us; break; } }
+    if (!$hit) foreach ($list as $m) { $us = $m['user'] ?? []; if (strtolower((string)($us['global_name'] ?? '')) === $name || strtolower((string)($m['nick'] ?? '')) === $name) { $hit = $us; break; } }
+    if (!$hit) fail(404, "@$name is not in your Discord server. Ask them to join https://discord.gg/" . DC_INVITE . ' first (or check the spelling), then try again.');
+    [$c, $ch] = dc_bot_api('POST', '/users/@me/channels', ['recipient_id' => (string)$hit['id']]);
+    if ($c !== 200 || empty($ch['id'])) fail(502, "Discord did not open the DM (HTTP $c). Please try again.");
+    [$c, $r] = dc_bot_api('POST', '/channels/' . $ch['id'] . '/messages', ['content' => $msg, 'allowed_mentions' => ['parse' => []]]);
+    if ((int)($r['code'] ?? 0) === 50007) fail(400, "@$name has DMs closed for your server, so the bot cannot message them. Use \"Copy message\" and send it yourself.");
+    if ($c !== 200) fail(502, "Discord did not accept the message (HTTP $c). Please try again.");
+    jout(200, ['to' => (string)($hit['username'] ?? $name)]);
   }
   case 'mail_set': {   // Gmail address + App Password for sending emails to clients; checked with Gmail before it is saved
     $u = strtolower(trim((string)($in['gmail_user'] ?? ''))); $pw = preg_replace('/\s+/', '', (string)($in['gmail_pass'] ?? ''));

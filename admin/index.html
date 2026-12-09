@@ -337,6 +337,14 @@ select{padding:5px 9px;border-radius:8px;font-size:12px}
     <div class="set-btns"><button class="btn" type="button" id="dcSave">Save</button><button class="btn ghost" type="button" id="dcDel" hidden>Turn off</button></div>
     <div class="set-msg" id="dcMsg" role="status"></div>
     <hr class="set-hr">
+    <h3>💬 Send invoices to Discord DMs</h3>
+    <p class="muted">Adds "💬 Send to client's Discord" in every order: your bot sends the invoice message (PayPal link + PDF) as a DM. It works only when the client is in your KeikoArts server and allows DMs from server members.</p>
+    <div class="set-status" id="botStatus">Checking…</div>
+    <ol class="set-steps"><li>Open <b>discord.com/developers/applications</b> and pick your app (the same "KeikoArts website" app is fine) or make a new one.</li><li>Open <b>Bot</b> → turn on <b>Server Members Intent</b> → <b>Save Changes</b> → <b>Reset Token</b> and copy the token. Paste it below and tap <b>Save</b>.</li><li>Tap <b>Add the bot to my server</b> and choose the KeikoArts server.</li></ol>
+    <input id="botTok" type="password" placeholder="Bot token" autocomplete="off" spellcheck="false">
+    <div class="set-btns"><button class="btn" type="button" id="botSave">Save</button><a class="btn ghost" id="botInv" href="#" target="_blank" rel="noopener" hidden>Add the bot to my server</a><button class="btn ghost" type="button" id="botDel" hidden>Turn off</button></div>
+    <div class="set-msg" id="botMsg" role="status"></div>
+    <hr class="set-hr">
     <h3>📣 Automatic posts in your Discord server</h3>
     <p class="muted">Every 2 days at 19:00 WIB a short post goes to a channel in <b>your own</b> server (for example #announcements): open slots, Christmas deadline, start small, debut packages, with real prices and a link counted as "discord" in your stats. Only your own server: posting ads in other people's servers is against Discord's rules.</p>
     <div class="set-status" id="promoStatus">Checking…</div>
@@ -362,6 +370,7 @@ select{padding:5px 9px;border-radius:8px;font-size:12px}
 
 <script>
 const $=q=>document.querySelector(q), API='../chat-api.php';
+let BOT_ON=true;
 let auth='', status='open', cur=null, last=0, lastUnread=-1, listTimer, thTimer;
 const store={get(k,d){try{return localStorage.getItem(k)??d}catch(_){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(_){}}};
 const CANNED=['Could you leave your email or Discord username in the chat (tap “Leave contact” above the message box), so I can reach you if you leave the website? ♡',
@@ -711,7 +720,25 @@ async function openOrder(id){
     const lbl=()=>{snd.textContent='📨 Send remaining invoice ('+r+')';pdfB.textContent='📄 Remaining invoice PDF';};
     snd.addEventListener('click',()=>setTimeout(()=>{if(!snd.disabled)lbl();},4000));pdfB.addEventListener('click',()=>setTimeout(lbl,2700));
     const n=el('p',null,'Remaining payment: the invoice PDF, the email and the PayPal link now ask for '+r+' (total '+usd(o.total)+' − paid '+usd(o.paid)+').');n.style.cssText='font-size:12.5px;color:#7a2846;background:#fff4f8;border-radius:10px;padding:8px 12px;margin-top:8px';mc.appendChild(n);}
-  links.append(tl,tot,snd,gm,cp,pdfB,brB,dcB);mc.appendChild(links);
+  // the bot sends the invoice message to the client's Discord DMs (admin Settings -> "Send invoices to Discord DMs")
+  const dmB=el('button','btn ghost small','💬 Send to client\'s Discord');dmB.type='button';dmB.title='Your Discord bot sends the invoice message as a DM (the client must be in your server)';
+  dmB.onclick=async()=>{
+    const sv=String(o.discord||'').trim(),isDc=!/^(Instagram|X \(Twitter\)|X|Twitter|TikTok|Other)\s*:/i.test(sv);
+    const def=isDc?sv.replace(/^Discord\s*:\s*/i,'').replace(/^@/,'').trim():'';
+    const u=prompt('Discord username of the client'+(isDc?'':' (their order says '+sv+')'),def);if(u===null)return;if(!u.trim()){alert('Type a Discord username.');return;}
+    dmB.disabled=true;dmB.textContent='Sending…';
+    try{const m=await invMsg();let body=m.body;
+      // full-payment order with nothing paid yet: Keiko can ask for a 50% deposit only (custom PayPal link for half the total)
+      const tt=totVal()!==undefined?totVal():+o.total;
+      if(!(o.paid>0)&&o.kind!=='custom'&&!/50\/50|3x|3×/i.test(o.plan||'')&&confirm('This order is on full payment. Ask for a 50% deposit now ('+usd(tt/2)+')?\n\nOK = 50% deposit · Cancel = full amount')){
+        const half=Math.round(tt*50)/100,j=await oapi({action:'paylink',id,amount:half,note:'50% deposit'});
+        body=body.replace(/\n\nPay with PayPal[^\n]*\n[^\n]+/,`\nTo pay now (50% deposit): ${usd(half)}\nThe other 50% comes before the final files.\n\nPay with PayPal (one click, the amount is already filled in):\n${j.url}`);}
+      body=body.replace('Just reply to this email if you have any questions!','Just reply here if you have any questions!');
+      const r=await oapi({action:'dm_client',id,user:u.trim(),message:body});dmB.textContent='Sent to @'+r.to+' ✓';}
+    catch(e){dmB.textContent='💬 Send to client\'s Discord';if(e.message!=='login')alert(e.message);}
+    dmB.disabled=false;setTimeout(()=>dmB.textContent='💬 Send to client\'s Discord',3000);};
+  if(!BOT_ON){dmB.disabled=true;dmB.title='Set up the Discord bot first: ⚙️ Settings → "Send invoices to Discord DMs"';}
+  links.append(tl,tot,snd,gm,cp,dmB,pdfB,brB,dcB);mc.appendChild(links);
   // client
   const cc=el('div','card');cc.appendChild(el('h3',null,'Client'));const dl=el('dl','kv');
   kvRow(dl,'Name',o.name);kvRow(dl,'Social',o.discord);kvRow(dl,'Email',o.email,o.email?'mailto:'+o.email+'?subject='+encodeURIComponent('Your KeikoArts order '+o.id):null);
@@ -840,6 +867,7 @@ async function loadSettings(){loadShop();
     const ms=$('#mailStatus');ms.className='set-status'+(j.mail_set?' on':'');ms.textContent=j.mail_set?'✅ Sending from '+j.mail_user:'⚪ Not set up yet (emails go through a backup service and may land in spam)';
     $('#mailTest').hidden=$('#mailDel').hidden=!j.mail_set;if(j.mail_user)$('#mailUser').value=j.mail_user;
     {const d=$('#dcStatus');d.className='set-status'+(j.dc_set?' on':'');d.textContent=j.dc_set?'✅ On: downloads need a Discord login + membership':'⚪ Off: visitors only press "Join" before downloading (not checked)';$('#dcDel').hidden=!j.dc_set;if(j.dc_client_id)$('#dcId').value=j.dc_client_id;if(j.dc_redirect)$('#dcRedir').textContent=j.dc_redirect;}
+    {const d=$('#botStatus');d.className='set-status'+(j.bot_set?' on':'');d.textContent=j.bot_set?'✅ On: bot @'+j.bot_name:'⚪ Off';$('#botDel').hidden=!j.bot_set;const bi=$('#botInv');bi.hidden=!j.bot_invite;if(j.bot_invite)bi.href=j.bot_invite;BOT_ON=!!j.bot_set;}
     const ps=$('#promoStatus');ps.className='set-status'+(j.promo_set?' on':'');ps.textContent=j.promo_set?'✅ On'+(j.promo_last?' · last post '+fmt(j.promo_last):' · first post at the next 19:00 WIB'):'⚪ Off';$('#promoNow').hidden=$('#promoDel').hidden=!j.promo_set;
   }catch(e){if(e.message!=='login')st.textContent=e.message;}
 }
@@ -855,6 +883,10 @@ function dcMsg(t,ok){const m=$('#dcMsg');m.textContent=t||'';m.classList.toggle(
 $('#dcSave').onclick=async()=>{const id=$('#dcId').value.trim(),k=$('#dcSecret').value.trim();if(!id||!k){dcMsg('Paste the Client ID and the Client Secret first.');return;}
   dcMsg('Saving…',true);try{const r=await oapi({action:'dc_set',dc_client_id:id,dc_secret:k});$('#dcSecret').value='';dcMsg(r.guild?'Saved ✓ Try it: open a free asset on the site and press "Check with Discord".':'Saved ✓ (the server id will be read from your invite on the first check)',true);loadSettings();}catch(e){if(e.message!=='login')dcMsg(e.message);}};
 $('#dcDel').onclick=async()=>{try{await oapi({action:'dc_set',dc_client_id:'',dc_secret:''});dcMsg('Turned off.',true);loadSettings();}catch(e){if(e.message!=='login')dcMsg(e.message);}};
+function botMsg(t,ok){const m=$('#botMsg');m.textContent=t||'';m.classList.toggle('ok',!!ok);}
+$('#botSave').onclick=async()=>{const t=$('#botTok').value.trim();if(!t){botMsg('Paste the bot token first.');return;}
+  botMsg('Checking with Discord…',true);try{const r=await oapi({action:'bot_set',token:t});$('#botTok').value='';botMsg('Saved ✓ Bot @'+r.bot_name+'. Now tap "Add the bot to my server".',true);loadSettings();}catch(e){if(e.message!=='login')botMsg(e.message);}};
+$('#botDel').onclick=async()=>{try{await oapi({action:'bot_set',token:''});botMsg('Turned off.',true);loadSettings();}catch(e){if(e.message!=='login')botMsg(e.message);}};
 function promoMsg(t,ok){const m=$('#promoMsg');m.textContent=t||'';m.classList.toggle('ok',!!ok);}
 $('#promoSave').onclick=async()=>{const v=$('#promoUrl').value.trim();if(!v){promoMsg('Paste the webhook link first.');return;}
   promoMsg('Saving…',true);try{await oapi({action:'promo_set',promo_webhook:v});$('#promoUrl').value='';promoMsg('Saved ✓ Tap "Post one now" to see the first post.',true);loadSettings();}catch(e){if(e.message!=='login')promoMsg(e.message);}};
