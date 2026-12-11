@@ -46,8 +46,27 @@ class Conn:
         self.ftp = None
         self.made = set()
 
+    tls = None   # None = not tried yet, True = encrypted FTP (FTPS) works, False = server has no usable FTPS
+
     def get(self):
         if self.ftp is None:
+            if Conn.tls is not False:   # security audit 11 Dec 2026: try encrypted FTP first so the password is not sent in clear text
+                try:
+                    f = ftplib.FTP_TLS(timeout=90)
+                    f.connect(HOST, PORT)
+                    f.login(USER, PWD)
+                    f.prot_p()
+                    f.set_pasv(True)
+                    f.cwd(ROOT)
+                    f.nlst()   # checks that the encrypted data connection works too
+                    if Conn.tls is None: print('FTP: encrypted (FTPS)')
+                    Conn.tls = True
+                    self.ftp = f
+                    return f
+                except Exception as e:
+                    if Conn.tls is True: raise
+                    print(f'FTP: encrypted connection not available ({type(e).__name__}), using plain FTP')
+                    Conn.tls = False
             f = ftplib.FTP(timeout=90)
             f.connect(HOST, PORT)
             f.login(USER, PWD)
