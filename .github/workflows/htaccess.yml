@@ -37,6 +37,10 @@ jobs:
           f=$(curl -sL -o /dev/null -w '%{http_code} %{url_effective} (%{num_redirects} redirects)' --max-redirs 5 http://www.keikoartist.com/vtuber-pricing/); chk "final" "$f"
           echo "$f" | grep -q '^200 https://keikoartist.com/vtuber-pricing/' || ok=0
           n=$(curl -s -w ' %{http_code}' https://keikoartist.com/this-page-does-not-exist | grep -o '<title>[^<]*</title>\|[0-9]*$' | tr '\n' ' '); chk "404 page" "$n"
+          for u in https://keikoartist.com/admin/ 'https://keikoartist.com/?ref=test' https://keikoartist.com/sitemap.xml https://keikoartist.com/.well-known/security.txt; do
+            r=$(curl -s -o /dev/null -w '%{http_code}' "$u"); chk "$u" "$r"; [ "$r" = 200 ] || ok=0; done
+          for u in https://keikoartist.com/wp-json/ https://keikoartist.com/wp-login.php https://keikoartist.com/index.php; do
+            r=$(curl -s -o /dev/null -w '%{http_code}' "$u"); chk "$u (old WordPress, expect 404)" "$r"; done
           if [ $ok = 1 ]; then echo "ALL GOOD"; exit 0; fi
           echo "PROBLEM: restoring the original .htaccess"
           if [ -f orig.htaccess ]; then curl -sS -u "$USR:$PW" -T orig.htaccess "ftp://$SRV/${DIR}.htaccess"; else curl -sS -u "$USR:$PW" -Q "DELE ${DIR}.htaccess" "ftp://$SRV/" -o /dev/null; fi

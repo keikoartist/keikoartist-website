@@ -329,8 +329,32 @@ switch ($action) {
       }
       fail(401, 'Wrong password.');
     }
-    admin_log('login');
-    out(200, ['token' => make_token($cfg)]);
+    // 2FA (security audit 11 Dec 2026): a new device needs a 6-digit code sent to Keiko's Discord and Gmail; a checked device is remembered 30 days
+    $dev = (string)($in['device'] ?? ''); $devOk = false;
+    if (preg_match('/^(\d{10})\.([a-f0-9]{64})$/', $dev, $dm) && (int)$dm[1] > $now) $devOk = hash_equals(hash_hmac('sha256', 'dev|' . $dm[1], admin_key($cfg)), $dm[2]);
+    $hook = ka_hook($cfg); $ks = ka_settings(); $own = (string)($ks['gmail_user'] ?? '');
+    $canSend = $hook !== '' || ($own !== '' && !empty($ks['gmail_pass']));
+    if (!$devOk && $canSend) {
+      $code = trim((string)($in['code'] ?? ''));
+      $tf = $ks['tfa'] ?? [];
+      if ($code === '') {   // password right: send a code
+        if (!empty($tf['exp']) && (int)$tf['exp'] > $now + 540) out(200, ['need_code' => true, 'sent' => $tf['sent'] ?? []]);   // one code per minute
+        $c = (string)random_int(100000, 999999); $sent = [];
+        $msg = "Your keikoartist.com admin login code: $c\n\nIt works for 10 minutes. If you did not just log in, change your admin password (Forgot password?).";
+        if ($hook && ka_post_json($hook, ['username' => 'KeikoArts Admin', 'allowed_mentions' => ['parse' => []], 'embeds' => [['title' => '🔐 Admin login code: ' . $c, 'color' => 0x6B3A8F, 'description' => "Someone (you?) typed the right admin password on a new device.\nThe code works for 10 minutes. If this was not you, change the password with \"Forgot password?\"."]]]) < 300) $sent[] = 'Discord';
+        if ($own !== '' && chat_mail($own, 'KeikoArts admin login code: ' . $c, $msg, '<p style="font-family:Arial,sans-serif;font-size:15px;color:#7a2846">Your keikoartist.com admin login code:</p><p style="font-family:Arial,sans-serif;font-size:28px;letter-spacing:4px;color:#c93a6a"><b>' . $c . '</b></p><p style="font-family:Arial,sans-serif;font-size:13px;color:#7a2846">It works for 10 minutes. If you did not just log in, change your admin password (Forgot password?).</p>')) $sent[] = 'Gmail';
+        if (!$sent) { admin_log('login', 'code could not be sent, 2FA skipped'); out(200, ['token' => make_token($cfg)]); }   // never lock Keiko out when Discord and Gmail both fail
+        $ks['tfa'] = ['h' => hash('sha256', $c), 'exp' => $now + 600, 'n' => 0, 'sent' => $sent]; ka_save_settings($ks);
+        admin_log('login_code_sent', implode(' + ', $sent));
+        out(200, ['need_code' => true, 'sent' => $sent]);
+      }
+      if (empty($tf['h']) || (int)($tf['exp'] ?? 0) < $now || (int)($tf['n'] ?? 0) >= 5) { unset($ks['tfa']); ka_save_settings($ks); fail(400, 'This code has expired. Please log in again to get a new code.'); }
+      if (!hash_equals((string)$tf['h'], hash('sha256', preg_replace('/\D/', '', $code)))) { $ks['tfa']['n'] = (int)$tf['n'] + 1; ka_save_settings($ks); admin_log('login_code_wrong'); fail(401, 'Wrong code. Please check the newest code in Discord or Gmail.'); }
+      unset($ks['tfa']); ka_save_settings($ks);
+    }
+    $dexp = (string)($now + 30 * 86400);
+    admin_log('login', $devOk ? 'known device' : ($canSend ? 'new device, code checked' : ''));
+    out(200, ['token' => make_token($cfg), 'device' => $devOk ? $dev : $dexp . '.' . hash_hmac('sha256', 'dev|' . $dexp, admin_key($cfg))]);
   }
   case 'reset_request': {   // "Forgot password?": a one-time link (30 min) goes to Keiko's Discord and email
     rate_limit('reset:' . client_ip(), 3, 3600); rate_limit('reset:all', 8, 3600);
