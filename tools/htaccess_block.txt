@@ -72,6 +72,18 @@ ExpiresByType text/html "access plus 0 seconds"
 <IfModule mod_headers.c>
 <FilesMatch "\.html$">
 Header set Cache-Control "no-cache"
+Header set Referrer-Policy "strict-origin-when-cross-origin"
 </FilesMatch>
 </IfModule>
+# Security headers (security audit 11 Dec 2026). The CSP is report-only first: it only logs in the browser console, it blocks nothing yet.
+<IfModule mod_headers.c>
+Header always set Strict-Transport-Security "max-age=31536000"
+Header always set X-Content-Type-Options "nosniff"
+Header always set X-Frame-Options "SAMEORIGIN"
+Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), usb=()"
+Header always set Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'unsafe-inline' https://platform.twitter.com https://cdn.syndication.twimg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' https://formsubmit.co; frame-src https://platform.twitter.com https://syndication.twitter.com; frame-ancestors 'self'; base-uri 'self'; object-src 'none'"
+</IfModule>
+<Files ".deploy-state.json">
+Require all denied
+</Files>
 # END KeikoArts SEO
