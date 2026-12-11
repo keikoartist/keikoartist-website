@@ -19,13 +19,13 @@ jobs:
       - name: Download current .htaccess
         run: |
           set +e
-          curl -sS --ssl --fail -u "$USR:$PW" "ftp://$SRV/${DIR}.htaccess" -o orig.htaccess; c=$?
-          [ $c -eq 0 ] && echo "downloaded ($(wc -c < orig.htaccess) bytes)" || { echo "no existing .htaccess (curl $c)"; rm -f orig.htaccess; }
-          if [ -f orig.htaccess ]; then curl -sS --ssl --fail -u "$USR:$PW" -T orig.htaccess "ftp://$SRV/${DIR}.htaccess.keiko-backup" && echo "backup saved on server as .htaccess.keiko-backup"; fi
+          curl -sS --fail -u "$USR:$PW" "ftp://$SRV/${DIR}.htaccess" -o orig.htaccess; c=$?
+          [ $c -eq 0 ] && echo "downloaded ($(wc -c < orig.htaccess) bytes)" || { [ $c -eq 78 ] || { echo "could not download .htaccess (curl $c): stopping, nothing changed"; exit 1; }; echo "no existing .htaccess"; rm -f orig.htaccess; }
+          if [ -f orig.htaccess ]; then curl -sS --fail -u "$USR:$PW" -T orig.htaccess "ftp://$SRV/${DIR}.htaccess.keiko-backup" && echo "backup saved on server as .htaccess.keiko-backup"; fi
       - name: Merge and upload
         run: |
           python3 tools/htaccess_merge.py orig.htaccess tools/htaccess_block.txt new.htaccess
-          curl -sS --ssl --fail -u "$USR:$PW" -T new.htaccess "ftp://$SRV/${DIR}.htaccess" && echo uploaded
+          curl -sS --fail -u "$USR:$PW" -T new.htaccess "ftp://$SRV/${DIR}.htaccess" && echo uploaded
       - name: Check the site (restore on failure)
         run: |
           sleep 5; ok=1
@@ -39,5 +39,5 @@ jobs:
           n=$(curl -s -w ' %{http_code}' https://keikoartist.com/this-page-does-not-exist | grep -o '<title>[^<]*</title>\|[0-9]*$' | tr '\n' ' '); chk "404 page" "$n"
           if [ $ok = 1 ]; then echo "ALL GOOD"; exit 0; fi
           echo "PROBLEM: restoring the original .htaccess"
-          if [ -f orig.htaccess ]; then curl -sS --ssl -u "$USR:$PW" -T orig.htaccess "ftp://$SRV/${DIR}.htaccess"; else curl -sS --ssl -u "$USR:$PW" -Q "DELE ${DIR}.htaccess" "ftp://$SRV/" -o /dev/null; fi
+          if [ -f orig.htaccess ]; then curl -sS -u "$USR:$PW" -T orig.htaccess "ftp://$SRV/${DIR}.htaccess"; else curl -sS -u "$USR:$PW" -Q "DELE ${DIR}.htaccess" "ftp://$SRV/" -o /dev/null; fi
           sleep 3; echo "after restore: $(curl -s -o /dev/null -w '%{http_code}' https://keikoartist.com/)"; exit 1
