@@ -13,6 +13,7 @@ const KA_API = true;
 header('X-Content-Type-Options: nosniff');
 header('Cache-Control: no-store');
 header('Referrer-Policy: same-origin');
+header('X-Robots-Tag: noindex, nofollow');   // API, invoices and tracking pages never appear in search
 date_default_timezone_set('Asia/Jakarta');
 ini_set('serialize_precision', '-1');
 
@@ -599,6 +600,13 @@ if (($_GET['a'] ?? '') === 'upload') {
   if ($offset < 0 || $offset + (int)$c['size'] > $size) fail(400, 'Upload failed (bad piece).');
   $dir = data_dir() . '/tmp-uploads/' . $tok;
   if (!is_dir($dir) && !@mkdir($dir, 0700, true)) fail(500, 'Upload failed (storage).');
+  // at most 300 MB of reference uploads a day from one connection (security audit 11 Dec 2026: the hosting space could be filled)
+  $qd = data_dir() . '/upload-quota'; if (!is_dir($qd)) @mkdir($qd, 0700, true);
+  $qf = $qd . '/' . substr(hash('sha256', client_ip() . '|' . date('Ymd')), 0, 32);
+  $qb = (int)@file_get_contents($qf) + (int)$c['size'];
+  if ($qb > 300 * 1048576) fail(429, 'Too many uploads today. Please paste links to your references instead, or message me on Discord.');
+  @file_put_contents($qf, (string)$qb, LOCK_EX);
+  if (mt_rand(1, 200) === 1) foreach (glob("$qd/*") ?: [] as $q) if (@filemtime($q) < time() - 172800) @unlink($q);
   $used = 0;
   foreach (glob("$dir/*") ?: [] as $p) { $bn = basename($p); if (substr($bn, -5) !== '.json' && substr($bn, -5) !== '.part' && strpos($bn, $fid) !== 0) $used += (int)@filesize($p); }
   if ($used + $size > MAX_ORDER_UPLOAD) fail(400, 'Your reference files are over ' . (MAX_ORDER_UPLOAD >> 20) . ' MB in total. Please paste links for the rest.');
@@ -1808,7 +1816,15 @@ switch ($action) {
     $dir = data_dir() . '/order-files/' . $o['id'];
     if (is_dir($dir)) { foreach (glob("$dir/*") ?: [] as $f) @unlink($f); @rmdir($dir); }
     rrmdir(deliv_dir($o['id']));
-    db()->prepare('DELETE FROM orders WHERE id = ?')->execute([$o['id']]);
+    $db = db();
+    $db->prepare('DELETE FROM orders WHERE id = ?')->execute([$o['id']]);
+    // personal data that belongs to this order goes too (security audit 11 Dec 2026); payment amounts stay for the books, without the payer's email
+    foreach (['UPDATE payments SET payer = \'\' WHERE order_id = ?', 'DELETE FROM reviews WHERE order_id = ?'] as $q) { try { $db->prepare($q)->execute([$o['id']]); } catch (Throwable $e) {} }
+    $em = strtolower(trim((string)$o['email']));
+    if ($em !== '' && !empty($in['all'])) {   // "delete everything about this client": only when no other order uses this email
+      $st = $db->prepare('SELECT COUNT(*) FROM orders WHERE lower(email) = ?'); $st->execute([$em]);
+      if ((int)$st->fetchColumn() === 0) foreach (['DELETE FROM stamp_codes WHERE lower(email) = ?', 'DELETE FROM waitlist WHERE lower(email) = ?', 'DELETE FROM carts WHERE lower(email) = ?'] as $q) { try { $db->prepare($q)->execute([$em]); } catch (Throwable $e) {} }
+    }
     jout(200);
   }
   default: fail(400, 'unknown action');

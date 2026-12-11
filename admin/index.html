@@ -646,7 +646,8 @@ async function openOrder(id){
   who.lastChild.textContent=(o.kind==='custom'?'Custom order':'Request')+' · '+fmt(o.created)+(o.mailed?' · emailed':'');
   sel.value=o.status;sel.onchange=async()=>{try{await oapi({action:'status',id,status:sel.value});loadOrders();}catch(e){alert(e.message)}};
   let armed=false;delB.onclick=async()=>{if(!armed){armed=true;delB.textContent='Tap again to delete';setTimeout(()=>{armed=false;delB.textContent='Delete'},3000);return;}
-    await oapi({action:'delete',id});back.onclick();};
+    const all=!!o.email&&confirm('Order deleted. Also delete everything else about '+(o.email)+' (stamp card, slot alerts, saved cart)?\n\nOK = delete all their data (only when they have no other order) · Cancel = only this order');
+    await oapi({action:'delete',id,all});back.onclick();};
   // money
   const mc=el('div','card');mc.appendChild(el('h3',null,'Payment'));const m=el('div','money');
   const box=(k,v)=>{const d=el('div');d.appendChild(el('small',null,k));d.appendChild(el('b',null,v));m.appendChild(d);};
