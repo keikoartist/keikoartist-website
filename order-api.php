@@ -124,13 +124,20 @@ function mime_of(string $ext): string {
   return ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp', 'gif' => 'image/gif',
           'pdf' => 'application/pdf', 'psd' => 'image/vnd.adobe.photoshop', 'clip' => 'application/octet-stream', 'heic' => 'image/heic'][$ext] ?? 'application/octet-stream';
 }
+/* server-only key for pay links and PayPal amount checks (never the client's view_key, which the client holds) */
+function pay_secret(): string {
+  $s = settings(); $k = (string)($s['pay_secret'] ?? '');
+  if (!preg_match('/^[a-f0-9]{64}$/', $k)) { $k = bin2hex(random_bytes(32)); $s['pay_secret'] = $k; save_settings($s); }
+  return $k;
+}
+function pay_sig(string $msg): string { return substr(hash_hmac('sha256', $msg, pay_secret()), 0, 16); }
 function paypal_link(float $amount, string $id, string $label, string $site, string $key = '', float $before = 0, string $return = ''): string {
   if ($amount <= 0 || !filter_var(PAYPAL_EMAIL, FILTER_VALIDATE_EMAIL)) return '';
   $amt = number_format($amount, 2, '.', '');
   return 'https://www.paypal.com/cgi-bin/webscr?' . http_build_query([
     'cmd' => '_xclick', 'business' => PAYPAL_EMAIL, 'item_name' => mb_substr((strpos($id, 'ASSET-') === 0 ? 'KeikoArts VTuber assets' : 'KeikoArts commission') . " – $label [$id]", 0, 127),
     'item_number' => $id, 'amount' => $amt, 'currency_code' => 'USD', 'no_shipping' => '1', 'rm' => '1',
-    'custom' => $key !== '' ? ($c = $amt . '|' . number_format($before, 2, '.', '')) . '|' . substr(hash_hmac('sha256', "exp|$id|$c", $key), 0, 16) : '',   // signed: amount asked + amount already paid when the link was made
+    'custom' => $key !== '' ? ($c = $amt . '|' . number_format($before, 2, '.', '')) . '|' . pay_sig("exp|$id|$c") : '',   // signed: amount asked + amount already paid when the link was made
     'return' => $return !== '' ? $return : $site . '?paid=1&rid=' . rawurlencode($id), 'cancel_return' => $site, 'notify_url' => $site . 'order-api.php?a=ipn']);
 }
 function order_label(array $o): string {
@@ -250,7 +257,7 @@ function discord_post_files(string $hook, array $payload, array $files): int {
 function pdf_link(array $o, string $site, $total = null): string {
   if (!preg_match('/^[a-f0-9]{16}$/', (string)($o['view_key'] ?? ''))) return '';
   $q = ['a' => 'pdf', 'id' => $o['id'], 'k' => $o['view_key']];
-  if ($total !== null) { $t = number_format((float)$total, 2, '.', ''); $q['t'] = $t; $q['s'] = substr(hash_hmac('sha256', $o['id'] . '|' . $t, $o['view_key']), 0, 16); }
+  if ($total !== null) { $t = number_format((float)$total, 2, '.', ''); $q['t'] = $t; $q['s'] = pay_sig($o['id'] . '|' . $t); }
   return $site . 'order-api.php?' . http_build_query($q);
 }
 /* short, safe "pay this invoice" link (keikoartist.com/order-api.php?a=pay...) that opens PayPal with the amount filled in */
@@ -497,7 +504,8 @@ if (($_GET['a'] ?? '') === 'pdf') {
   $t = null;
   if (isset($_GET['t'])) {
     $tv = (string)$_GET['t'];
-    if (!preg_match('/^\d{1,6}\.\d{2}$/', $tv) || !hash_equals(substr(hash_hmac('sha256', "$id|$tv", $k), 0, 16), (string)($_GET['s'] ?? ''))) $nf();
+    $sg = (string)($_GET['s'] ?? '');   // links made before 11 Dec 2026 were signed with the view key: still shown (PDF only)
+    if (!preg_match('/^\d{1,6}\.\d{2}$/', $tv) || !(hash_equals(pay_sig("$id|$tv"), $sg) || hash_equals(substr(hash_hmac('sha256', "$id|$tv", $k), 0, 16), $sg))) $nf();
     $t = (float)$tv;
   }
   try { $pdf = order_pdf($o, $t); } catch (Throwable $e) { http_response_code(500); page('Sorry', '<h1>Sorry</h1><p>The invoice could not be opened right now. Please try again in a minute.</p>'); }
@@ -517,9 +525,13 @@ if (($_GET['a'] ?? '') === 'pay') {
   $t = null;
   if (isset($_GET['t'])) {
     $tv = (string)$_GET['t'];
-    if (!preg_match('/^\d{1,6}\.\d{2}$/', $tv) || !hash_equals(substr(hash_hmac('sha256', "$id|$tv", $k), 0, 16), (string)($_GET['s'] ?? ''))) $nf();
-    $t = (float)$tv;
+    $sg = (string)($_GET['s'] ?? '');
+    if (!preg_match('/^\d{1,6}\.\d{2}$/', $tv)) $nf();
+    if (hash_equals(pay_sig("$id|$tv"), $sg)) $t = (float)$tv;   // total set by Keiko in the admin
+    elseif (hash_equals(substr(hash_hmac('sha256', "$id|$tv", $k), 0, 16), $sg)) { if ((float)$tv >= (float)$o['total'] - 0.004) $t = (float)$tv; }   // old link (view-key signed): never lowers the price
+    else $nf();
   }
+  if (($o['kind'] ?? '') === 'custom' && !(int)($o['approved'] ?? 0) && !((float)$o['paid'] > 0)) page('Not ready yet', '<h1>Your invoice is not ready yet ♡</h1><p>I am checking your idea and price for ' . htmlspecialchars($id) . '. You get an email with the invoice and the PayPal link within 6 hours.</p>', true);
   if (in_array($o['status'], ['cancelled'], true)) page('Order cancelled', '<h1>This order was cancelled</h1><p>No payment is needed. Questions? Just reply to my email.</p>', true);
   $amt = pay_amount($o, $t);
   if ($amt <= 0 && is_3x($o) && (float)$o['paid'] < (float)$o['total'] - 0.004) page('Nothing to pay right now', '<h1>Nothing to pay right now ♡</h1><p>Your installment for ' . htmlspecialchars($id) . ' is paid. I email you the link for the next part when it is due.</p>', true);
@@ -591,9 +603,12 @@ if (($_GET['a'] ?? '') === 'ipn') {
   $sum = $db->prepare("SELECT COALESCE(SUM(amount),0) FROM payments WHERE order_id = ? AND currency = 'USD'"); $sum->execute([$id]); $paid = round((float)$sum->fetchColumn(), 2);
   // how much was asked: the signed amount from our pay link, else what the order says is due now
   $exp = null; $cu = explode('|', (string)($p['custom'] ?? ''));
-  if (count($cu) === 3 && preg_match('/^\d{1,6}\.\d{2}$/', $cu[0]) && preg_match('/^\d{1,6}\.\d{2}$/', $cu[1])
-      && hash_equals(substr(hash_hmac('sha256', "exp|$id|{$cu[0]}|{$cu[1]}", (string)$o['view_key']), 0, 16), $cu[2])) $exp = (float)$cu[0] + (float)$cu[1];
-  if ($exp === null) $exp = pay_amount(array_merge($o, ['paid' => 0]));
+  $def = pay_amount(array_merge($o, ['paid' => 0]));   // first payment the order itself asks for (plan share)
+  if (count($cu) === 3 && preg_match('/^\d{1,6}\.\d{2}$/', $cu[0]) && preg_match('/^\d{1,6}\.\d{2}$/', $cu[1])) {
+    if (hash_equals(pay_sig("exp|$id|{$cu[0]}|{$cu[1]}"), $cu[2])) $exp = (float)$cu[0] + (float)$cu[1];   // signed by the server only
+    elseif (hash_equals(substr(hash_hmac('sha256', "exp|$id|{$cu[0]}|{$cu[1]}", (string)$o['view_key']), 0, 16), $cu[2])) $exp = max((float)$cu[0] + (float)$cu[1], $def);   // old link: never below the order
+  }
+  if ($exp === null) $exp = $def;
   $full = $cur === 'USD' && $paid + 0.01 >= $exp;
   $status = ($ps === 'Completed' && $o['status'] === 'new' && $full) ? 'paid' : $o['status'];
   $db->prepare('UPDATE orders SET paid = ?, status = ?, updated = ? WHERE id = ?')->execute([$paid, $status, time(), $id]);
@@ -1093,6 +1108,36 @@ if (($_GET['a'] ?? '') === 'track') {
 }
 
 /* =================== public: new order =================== */
+/* Invoice lines from the order form, checked line by line against prices.json (the browser never sets a price).
+   Returns [lines with server amounts, service names] or null when a line is unknown or its amount differs (old page or edited request). */
+function check_lines(array $in): ?array {
+  $P = json_decode((string)@file_get_contents(__DIR__ . '/prices.json'), true);
+  if (!is_array($P)) return null;
+  $out = []; $svcs = []; $cur = null; $itemSub = 0.0; $rushDone = false;
+  foreach ($in as $l) {
+    $lab = preg_replace('/^\+\s*/', '', trim((string)$l[0])); $amt = round((float)$l[1], 2);
+    if (preg_match('/^(PayPal fee|Tax) \(13%\)/', $lab) || strpos($lab, NEWYEAR_LINE) === 0 || preg_match('/^Christmas code/', $lab)) continue;   // recomputed by the server
+    $exp = null;
+    foreach ($P as $sn => $sv) {   // "Service · Package" or "Service · Package × qty"
+      if ($sn === '_status' || $sn === 'Custom Inquiry' || !is_array($sv) || strpos($lab, $sn . ' · ') !== 0) continue;
+      $rest = substr($lab, strlen($sn) + 4); $q = 1;
+      if (!empty($sv['qty']) && preg_match('/^(.*) × (\d{1,2})$/u', $rest, $m)) { $rest = $m[1]; $q = (int)$m[2]; }
+      if ($q < 1 || $q > 50) continue;
+      foreach ((array)($sv['packages'] ?? []) as $pk) if (is_array($pk) && (string)$pk[0] === $rest) { $exp = round((float)$pk[1] * $q, 2); break; }
+      if ($exp !== null) { $cur = $sn; $svcs[] = $sn; $itemSub = 0.0; $rushDone = false; break; }
+    }
+    if ($exp === null && $cur !== null && $lab === 'Rush delivery (+25%)' && !$rushDone) { $exp = round($itemSub * 0.25, 2); $rushDone = true; }
+    elseif ($exp === null && $cur !== null) {   // add-on of the service above: "Name" or "Name × q"
+      $nm = $lab; $q = 1;
+      if (preg_match('/^(.*) × (\d{1,2})$/u', $lab, $m)) { $nm = $m[1]; $q = (int)$m[2]; }
+      foreach ((array)($P[$cur]['addons'] ?? []) as $ad) if (is_array($ad) && ((string)$ad[0] === $lab || ((string)$ad[0] === $nm && $q >= 1 && $q <= 20))) { $exp = round((float)$ad[1] * ((string)$ad[0] === $lab ? 1 : $q), 2); break; }
+    } else { if ($exp !== null) $itemSub = 0.0; }
+    if ($exp === null || abs($exp - $amt) > 0.011) return null;
+    if ($lab !== 'Rush delivery (+25%)') $itemSub = round($itemSub + $exp, 2);
+    $out[] = [clean((string)$l[0], 120), $exp];
+  }
+  return $out ? [$out, $svcs] : null;
+}
 if (($_GET['a'] ?? '') === 'submit') {
   if (!$_POST) fail(413, 'Your reference files are too big to upload. Please attach smaller images, or paste links instead.');
   if (!empty($_POST['_honey'])) jout(200, ['id' => 'REQ-0000-0000', 'pay_url' => '']);
@@ -1135,10 +1180,16 @@ if (($_GET['a'] ?? '') === 'submit') {
   $lines = [];
   if ($kind === 'custom') $lines = array_merge([['Custom commission (' . ($fields['Usage'] ?? 'Personal') . ' use)', $price]], $com > 0 ? [['Commercial / merch rights', $com]] : [], [['PayPal fee (13%)', $tax]]);
   else {
-    $lj = json_decode((string)($_POST['_lines'] ?? ''), true);
+    $lj = json_decode((string)($_POST['_lines'] ?? ''), true); $raw = [];
     if (is_array($lj)) foreach (array_slice($lj, 0, 60) as $l)
-      if (is_array($l) && count($l) >= 2 && is_string($l[0]) && is_numeric($l[1])) $lines[] = [clean($l[0], 120), preg_match('/^Christmas code/', $l[0]) ? round(max(-100000, min(0, (float)$l[1])), 2) : round(min(100000, max(0, (float)$l[1])), 2)];
-    if (!$lines || abs(array_sum(array_column($lines, 1)) - $total) > 0.05) $lines = [[trim($service . ' - ' . ($fields['Package'] ?? ''), ' -'), $total]];
+      if (is_array($l) && count($l) >= 2 && is_string($l[0]) && is_numeric($l[1])) $raw[] = [$l[0], (float)$l[1]];
+    $chk = check_lines($raw);   // every price comes from prices.json (security audit 11 Dec 2026: the browser total was trusted before)
+    if (!$chk) fail(409, 'Some prices changed since this page (or your cart) was loaded. Please refresh the page and send the order again. If it still fails, remove the item from your cart and add it again.');
+    [$lines, $okSvcs] = $chk;
+    $sub0 = round(array_sum(array_column($lines, 1)), 2); $tax = round($sub0 * TAX_RATE, 2);
+    $lines[] = ['PayPal fee (13%)', $tax]; $total = round($sub0 + $tax, 2);
+    $due = $total > 0 ? ceil(round($total * $k * 100, 6)) / 100 : 0.0;
+    $service = implode(' + ', array_values(array_unique($okSvcs))); $fields['Service'] = $service;
     // 13% PayPal fee on every order: the order form sends it as its own line; add it here when it is missing (e.g. an old cached page)
     $ti = -1; foreach ($lines as $i => $l) if (preg_match('/^(PayPal fee|Tax) \(13%\)/', $l[0])) { $ti = $i; $lines[$i][0] = 'PayPal fee (13%)'; }   // pages cached before 24 Nov 2026 still send "Tax (13%)"
     if ($total > 0 && $ti < 0 && !empty($_POST['_taxed'])) { $tax = round($total - $total / (1 + TAX_RATE), 2); }   // total already includes tax, the lines just did not add up
@@ -1453,6 +1504,7 @@ switch ($action) {
     if ($t !== null && ($t < 0 || $t > 100000)) fail(400, 'Please enter a total between $0 and $100,000.');
     if (!preg_match('/^[a-f0-9]{16}$/', (string)$o['view_key'])) { $o['view_key'] = bin2hex(random_bytes(8)); db()->prepare('UPDATE orders SET view_key = ? WHERE id = ?')->execute([$o['view_key'], $o['id']]); }
     $tt = $t !== null && abs($t - (float)$o['total']) >= 0.005 ? $t : null;
+    if (($o['kind'] ?? '') === 'custom' && !(int)$o['approved']) db()->prepare('UPDATE orders SET approved = 1 WHERE id = ?')->execute([$o['id']]);   // Keiko is sending this invoice: the pay link works from now on
     jout(200, ['url' => pdf_link($o, $SITE, $tt), 'pay' => pay_link($o, $SITE, $tt), 'pay_now' => pay_amount($o, $tt)]);
   }
   case 'discord': {

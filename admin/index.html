@@ -674,7 +674,7 @@ async function openOrder(id){
     dcB.disabled=false;setTimeout(()=>dcB.textContent='📤 Send PDF to Discord',3000);};
   const tl=el('small',null,'Invoice total $');tl.style.cssText='color:var(--muted);font-size:12px';
   // ready-made email to the client with the invoice link
-  const invMsg=async()=>{const t=totVal();let url=o.pdf_url||'',pay=o.pay_link||'',now=o.pay_now;if(t!==undefined){const j=await oapi({action:'pdflink',id,total:t});url=j.url;pay=j.pay||'';now=j.pay_now;}
+  const invMsg=async()=>{const t=totVal();let url=o.pdf_url||'',pay=o.pay_link||'',now=o.pay_now;if(t!==undefined||o.kind==='custom'){const j=await oapi({action:'pdflink',id,total:t});url=j.url;pay=j.pay||'';now=j.pay_now;}
     const tt=t!==undefined?t:o.total,k=o.kind==='custom'?1:/50\/50/.test(o.plan)?.5:/3x|3×/i.test(o.plan)?1/3:1;
     const pl=o.paid>0?(o.inst?'installment '+o.inst.next+' of 3':'remaining balance'):k===.5?'50% deposit':k<.5?'1st of 3 installments':'';
     const body=`Hi ${o.name||'there'},\n\nThank you for your order at KeikoArts! ♡\n\nTotal: ${usd(tt)} USD${o.paid>0?`\nPaid so far: ${usd(o.paid)}`:''}${pl?`\nTo pay now (${pl}): ${usd(now)}`:''}\n\nPay with PayPal (one click, the amount is already filled in):\n${pay}\n\nYour invoice (PDF): ${url}\n\nI start as soon as the payment comes in. Just reply to this email if you have any questions!\n\nKeiko, KeikoArts`;
