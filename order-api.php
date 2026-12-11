@@ -399,6 +399,36 @@ function pay_amount(array $o, $total = null): float {
   $k = ($o['kind'] ?? '') === 'custom' ? 1 : (strpos($plan, '50/50') !== false ? 0.5 : (preg_match('/3x|3×/iu', $plan) ? 1 / 3 : 1));
   return $t > 0 ? ceil(round($t * $k * 100, 6)) / 100 : 0.0;
 }
+/* Invoice lines from the order form, checked line by line against prices.json (the browser never sets a price).
+   Returns [lines with server amounts, service names] or null when a line is unknown or its amount differs (old page or edited request). */
+function check_lines(array $in): ?array {
+  $P = json_decode((string)@file_get_contents(__DIR__ . '/prices.json'), true);
+  if (!is_array($P)) return null;
+  $out = []; $svcs = []; $pkgs = []; $cur = null; $itemSub = 0.0; $rushDone = false;
+  foreach ($in as $l) {
+    $lab = preg_replace('/^\+\s*/', '', trim((string)$l[0])); $amt = round((float)$l[1], 2);
+    if (preg_match('/^(PayPal fee|Tax) \(13%\)/', $lab) || strpos($lab, NEWYEAR_LINE) === 0 || preg_match('/^Christmas code/', $lab)) continue;   // recomputed by the server
+    $exp = null;
+    foreach ($P as $sn => $sv) {   // "Service · Package" or "Service · Package × qty"
+      if ($sn === '_status' || $sn === 'Custom Inquiry' || !is_array($sv) || strpos($lab, $sn . ' · ') !== 0) continue;
+      $rest = substr($lab, strlen($sn) + 4); $q = 1;
+      if (!empty($sv['qty']) && preg_match('/^(.*) × (\d{1,2})$/u', $rest, $m)) { $rest = $m[1]; $q = (int)$m[2]; }
+      if ($q < 1 || $q > 50) continue;
+      foreach ((array)($sv['packages'] ?? []) as $pk) if (is_array($pk) && (string)$pk[0] === $rest) { $exp = round((float)$pk[1] * $q, 2); break; }
+      if ($exp !== null) { $cur = $sn; $svcs[] = $sn; $pkgs[] = $rest . ($q > 1 ? ' × ' . $q : ''); $itemSub = 0.0; $rushDone = false; break; }
+    }
+    if ($exp === null && $cur !== null && $lab === 'Rush delivery (+25%)' && !$rushDone) { $exp = round($itemSub * 0.25, 2); $rushDone = true; }
+    elseif ($exp === null && $cur !== null) {   // add-on of the service above: "Name" or "Name × q"
+      $nm = $lab; $q = 1;
+      if (preg_match('/^(.*) × (\d{1,2})$/u', $lab, $m)) { $nm = $m[1]; $q = (int)$m[2]; }
+      foreach ((array)($P[$cur]['addons'] ?? []) as $ad) if (is_array($ad) && ((string)$ad[0] === $lab || ((string)$ad[0] === $nm && $q >= 1 && $q <= 20))) { $exp = round((float)$ad[1] * ((string)$ad[0] === $lab ? 1 : $q), 2); break; }
+    } else { if ($exp !== null) $itemSub = 0.0; }
+    if ($exp === null || abs($exp - $amt) > 0.011) return null;
+    if ($lab !== 'Rush delivery (+25%)') $itemSub = round($itemSub + $exp, 2);
+    $out[] = [clean((string)$l[0], 120), $exp];
+  }
+  return $out ? [$out, $svcs, $pkgs] : null;
+}
 function order_pdf(array $o, $newTotal = null, bool $brief = false): string { require_once __DIR__ . '/order-pdf.php'; return ka_order_pdf($o, $newTotal, $brief); }
 /* posts an order to Keiko's Discord: summary + the PDF (brief, invoice, Pay with PayPal link) + reference images. Returns the HTTP code. */
 function discord_order(array $cfg, array $o, $newTotal = null, bool $resend = false): int {
@@ -913,13 +943,15 @@ if (($_GET['a'] ?? '') === 'cartsave') {
   $items = []; $total = 0.0;
   foreach (array_slice(is_array($in['items'] ?? null) ? $in['items'] : [], 0, 6) as $it) {
     if (!is_array($it) || !isset($P[(string)($it['svc'] ?? '')]) || !is_array($it['lines'] ?? null)) continue;
-    $lines = []; $sub = 0.0;
-    foreach (array_slice($it['lines'], 0, 12) as $l) if (is_array($l) && count($l) >= 2 && is_string($l[0]) && is_numeric($l[1])) { $a = round(min(100000, max(0, (float)$l[1])), 2); $lines[] = [clean($l[0], 120), $a]; $sub += $a; }
-    if (!$lines) continue;
-    $items[] = ['svc' => (string)$it['svc'], 'lines' => $lines, 'sub' => round($sub, 2), 'details' => clean((string)($it['details'] ?? ''), 1500), 'sel' => array_slice(array_values(array_filter((array)($it['sel'] ?? []), 'is_string')), 0, 30), 'aq' => is_array($it['aq'] ?? null) ? array_slice($it['aq'], 0, 10) : [], 'qty' => (int)($it['qty'] ?? 1), 'pkg' => clean((string)($it['pkg'] ?? ''), 120), 'addons' => clean((string)($it['addons'] ?? ''), 300)];
+    $raw = [];
+    foreach (array_slice($it['lines'], 0, 12) as $l) if (is_array($l) && count($l) >= 2 && is_string($l[0]) && is_numeric($l[1])) $raw[] = [$l[0], (float)$l[1]];
+    $chk = check_lines($raw);   // only real services, packages and add-ons with their real prices go into the email (security audit 11 Dec 2026)
+    if (!$chk || $chk[1] !== [(string)$it['svc']]) continue;
+    $lines = $chk[0]; $sub = round(array_sum(array_column($lines, 1)), 2);
+    $items[] = ['svc' => (string)$it['svc'], 'lines' => $lines, 'sub' => round($sub, 2), 'details' => clean((string)($it['details'] ?? ''), 1500), 'sel' => array_slice(array_values(array_filter((array)($it['sel'] ?? []), 'is_string')), 0, 30), 'aq' => is_array($it['aq'] ?? null) ? array_slice($it['aq'], 0, 10) : [], 'qty' => (int)($it['qty'] ?? 1), 'pkg' => (string)($chk[2][0] ?? ''), 'addons' => implode(', ', array_map(function ($l) { return preg_replace('/^\+\s*/', '', $l[0]); }, array_slice($lines, 1)))];
     $total += $sub;
   }
-  if (!$items) fail(400, 'Your cart is empty.');
+  if (!$items) fail(400, 'Your cart could not be saved: prices changed. Please refresh the page, update your cart and try again.');
   $total = round($total * (1 + TAX_RATE), 2);
   $db = db();
   $st = $db->prepare('SELECT COUNT(*) FROM carts WHERE email = ? AND created > ?'); $st->execute([$email, time() - 86400]);
@@ -1122,36 +1154,6 @@ if (($_GET['a'] ?? '') === 'track') {
 }
 
 /* =================== public: new order =================== */
-/* Invoice lines from the order form, checked line by line against prices.json (the browser never sets a price).
-   Returns [lines with server amounts, service names] or null when a line is unknown or its amount differs (old page or edited request). */
-function check_lines(array $in): ?array {
-  $P = json_decode((string)@file_get_contents(__DIR__ . '/prices.json'), true);
-  if (!is_array($P)) return null;
-  $out = []; $svcs = []; $cur = null; $itemSub = 0.0; $rushDone = false;
-  foreach ($in as $l) {
-    $lab = preg_replace('/^\+\s*/', '', trim((string)$l[0])); $amt = round((float)$l[1], 2);
-    if (preg_match('/^(PayPal fee|Tax) \(13%\)/', $lab) || strpos($lab, NEWYEAR_LINE) === 0 || preg_match('/^Christmas code/', $lab)) continue;   // recomputed by the server
-    $exp = null;
-    foreach ($P as $sn => $sv) {   // "Service · Package" or "Service · Package × qty"
-      if ($sn === '_status' || $sn === 'Custom Inquiry' || !is_array($sv) || strpos($lab, $sn . ' · ') !== 0) continue;
-      $rest = substr($lab, strlen($sn) + 4); $q = 1;
-      if (!empty($sv['qty']) && preg_match('/^(.*) × (\d{1,2})$/u', $rest, $m)) { $rest = $m[1]; $q = (int)$m[2]; }
-      if ($q < 1 || $q > 50) continue;
-      foreach ((array)($sv['packages'] ?? []) as $pk) if (is_array($pk) && (string)$pk[0] === $rest) { $exp = round((float)$pk[1] * $q, 2); break; }
-      if ($exp !== null) { $cur = $sn; $svcs[] = $sn; $itemSub = 0.0; $rushDone = false; break; }
-    }
-    if ($exp === null && $cur !== null && $lab === 'Rush delivery (+25%)' && !$rushDone) { $exp = round($itemSub * 0.25, 2); $rushDone = true; }
-    elseif ($exp === null && $cur !== null) {   // add-on of the service above: "Name" or "Name × q"
-      $nm = $lab; $q = 1;
-      if (preg_match('/^(.*) × (\d{1,2})$/u', $lab, $m)) { $nm = $m[1]; $q = (int)$m[2]; }
-      foreach ((array)($P[$cur]['addons'] ?? []) as $ad) if (is_array($ad) && ((string)$ad[0] === $lab || ((string)$ad[0] === $nm && $q >= 1 && $q <= 20))) { $exp = round((float)$ad[1] * ((string)$ad[0] === $lab ? 1 : $q), 2); break; }
-    } else { if ($exp !== null) $itemSub = 0.0; }
-    if ($exp === null || abs($exp - $amt) > 0.011) return null;
-    if ($lab !== 'Rush delivery (+25%)') $itemSub = round($itemSub + $exp, 2);
-    $out[] = [clean((string)$l[0], 120), $exp];
-  }
-  return $out ? [$out, $svcs] : null;
-}
 if (($_GET['a'] ?? '') === 'submit') {
   if (!$_POST) fail(413, 'Your reference files are too big to upload. Please attach smaller images, or paste links instead.');
   if (!empty($_POST['_honey'])) jout(200, ['id' => 'REQ-0000-0000', 'pay_url' => '']);
@@ -1176,6 +1178,7 @@ if (($_GET['a'] ?? '') === 'submit') {
   if ($email === '' && ($fields['Discord'] ?? '') === '') fail(400, 'Please enter your email, so I can send you your invoice.');
   if (mb_strlen(trim((string)($fields['Discord'] ?? ''))) < 2) fail(400, 'Please add your Instagram, X, Discord or TikTok username, so I can reach you.');   // social media is required (owner, 4 Dec 2026)
 
+  if (!$dry && $email !== '') rate_limit('ordermail:' . strtolower($email), 8, 86400);   // at most 8 order emails a day to one address
   $kind = $service === 'Custom Inquiry' ? 'custom' : 'request';
   $plan = $fields['Payment plan'] ?? 'Full payment';
   if ($kind === 'custom') {
@@ -1199,11 +1202,12 @@ if (($_GET['a'] ?? '') === 'submit') {
       if (is_array($l) && count($l) >= 2 && is_string($l[0]) && is_numeric($l[1])) $raw[] = [$l[0], (float)$l[1]];
     $chk = check_lines($raw);   // every price comes from prices.json (security audit 11 Dec 2026: the browser total was trusted before)
     if (!$chk) fail(409, 'Some prices changed since this page (or your cart) was loaded. Please refresh the page and send the order again. If it still fails, remove the item from your cart and add it again.');
-    [$lines, $okSvcs] = $chk;
+    [$lines, $okSvcs, $okPkgs] = $chk;
     $sub0 = round(array_sum(array_column($lines, 1)), 2); $tax = round($sub0 * TAX_RATE, 2);
     $lines[] = ['PayPal fee (13%)', $tax]; $total = round($sub0 + $tax, 2);
     $due = $total > 0 ? ceil(round($total * $k * 100, 6)) / 100 : 0.0;
     $service = implode(' + ', array_values(array_unique($okSvcs))); $fields['Service'] = $service;
+    $fields['Package'] = implode('; ', $okPkgs);   // service and package names come from prices.json, never free text (they appear in emails)
     // 13% PayPal fee on every order: the order form sends it as its own line; add it here when it is missing (e.g. an old cached page)
     $ti = -1; foreach ($lines as $i => $l) if (preg_match('/^(PayPal fee|Tax) \(13%\)/', $l[0])) { $ti = $i; $lines[$i][0] = 'PayPal fee (13%)'; }   // pages cached before 24 Nov 2026 still send "Tax (13%)"
     if ($total > 0 && $ti < 0 && !empty($_POST['_taxed'])) { $tax = round($total - $total / (1 + TAX_RATE), 2); }   // total already includes tax, the lines just did not add up
@@ -1350,7 +1354,7 @@ if (($_GET['a'] ?? '') === 'submit') {
   // ---- confirmation / invoice email to the client ----
   $clientMailed = false;
   if ($email !== '') {
-    $cn = h(no_links($name) ?: 'there');
+    $cn = h(mb_substr(no_links($name), 0, 40) ?: 'there');
     if ($kind === 'custom') {
       $subj = "Your KeikoArts custom request $id";
       $body = "<p>Hi $cn, thank you for your custom request at KeikoArts! ♡ I check your idea and the price you suggested, and reply within 6 hours (WIB). Once we agree on the price, I email your invoice with a one-click PayPal link.</p>"
@@ -1360,11 +1364,11 @@ if (($_GET['a'] ?? '') === 'submit') {
             . ($com > 0 ? '<tr><td style="padding:4px 16px 4px 0">Commercial / merch rights</td><td align="right">' . money2($com) . '</td></tr>' : '')
             . '<tr><td style="padding:4px 16px 4px 0">PayPal fee (13%)</td><td align="right">' . money2($tax) . '</td></tr>'
             . '<tr><td style="padding:8px 16px 4px 0;border-top:1px solid #fbd3e0"><b>Suggested total (USD)</b></td><td align="right" style="border-top:1px solid #fbd3e0;padding-top:8px"><b>' . money2($total) . '</b></td></tr></table>';
-      $txt = "Hi " . (no_links($name) ?: 'there') . ", thank you for your custom request at KeikoArts!\nI check your idea and the price you suggested, and reply within 6 hours (WIB). Once we agree on the price, I email your invoice with a one-click PayPal link.\n\nREQUEST $id · $dateStr\nCustom commission: " . money2($price) . ($com > 0 ? "\nCommercial / merch rights: " . money2($com) : '') . "\nPayPal fee (13%): " . money2($tax) . "\nSUGGESTED TOTAL: " . money2($total) . " USD\n\n";
+      $txt = "Hi " . (mb_substr(no_links($name), 0, 40) ?: 'there') . ", thank you for your custom request at KeikoArts!\nI check your idea and the price you suggested, and reply within 6 hours (WIB). Once we agree on the price, I email your invoice with a one-click PayPal link.\n\nREQUEST $id · $dateStr\nCustom commission: " . money2($price) . ($com > 0 ? "\nCommercial / merch rights: " . money2($com) : '') . "\nPayPal fee (13%): " . money2($tax) . "\nSUGGESTED TOTAL: " . money2($total) . " USD\n\n";
     } else {
       $subj = "Your KeikoArts request $id";
       $body = "<p>Hi $cn, thank you for your commission request at KeikoArts! ♡</p><p>Order ID: <b style=\"color:#f2628f\">" . h($id) . '</b><br>Service: ' . h($service . ' (' . $o['package'] . ')') . '<br>Estimated total: ' . money2($total) . '<br>Payment plan: ' . h($plan) . '</p>';
-      $txt = "Hi " . (no_links($name) ?: 'there') . ", thank you for your commission request at KeikoArts!\n\nOrder ID: $id\nService: $service ({$o['package']})\nEstimated total: " . money2($total) . "\nPayment plan: $plan\n\n";
+      $txt = "Hi " . (mb_substr(no_links($name), 0, 40) ?: 'there') . ", thank you for your commission request at KeikoArts!\n\nOrder ID: $id\nService: $service ({$o['package']})\nEstimated total: " . money2($total) . "\nPayment plan: $plan\n\n";
     }
     $pdfUrl = pdf_link(['id' => $id, 'view_key' => $vkey], $SITE); $trackUrl = track_link(['id' => $id, 'view_key' => $vkey], $SITE);
     if ($payUrl !== '') {

@@ -123,7 +123,7 @@ function bot_answer(string $convId, string $text, bool $first, string $email, st
   }
   $db->prepare('INSERT INTO messages(conv_id, sender, agent, body, created) VALUES(?,?,?,?,?)')->execute([$convId, 'bot', 'Automatic reply', $ans, $now]);
   if ($first && $email !== '') {
-    $nm = preg_match('/^Visitor [0-9A-F]{4}$/', $name) ? 'there' : $name; $link = 'https://keikoartist.com/#chat';
+    $nm = preg_match('/^Visitor [0-9A-F]{4}$/', $name) ? 'there' : (ka_safe_name($name) ?: 'there'); $link = 'https://keikoartist.com/#chat';
     @chat_mail($email, 'KeikoArts got your message',
       "Hi $nm,\n\nThanks for writing to KeikoArts! Here is an automatic answer while Keiko is away:\n\n$ans\n\nKeiko will reply personally, usually within 6 hours (WIB). Just reply to this email, or continue the chat on the website (same device): $link\n\nKeikoArts",
       '<div style="font-family:Arial,sans-serif;color:#7a2846;font-size:14px;line-height:1.55"><p>Hi ' . htmlspecialchars($nm) . ',</p><p>Thanks for writing to KeikoArts! Here is an automatic answer while Keiko is away:</p>'
@@ -193,6 +193,8 @@ function discord_ping(array $cfg, array $c, string $text, bool $isNew): void {
 }
 
 /* ---------- admin auth (stateless signed token, no PHP sessions needed) ---------- */
+/* visitor name for the greeting in emails: no links, short (emails go out from Keiko's Gmail) */
+function ka_safe_name(string $s): string { return trim(mb_substr(trim(preg_replace('~(https?://|www\.)\S*|\S+\.(com|net|org|io|me|ly|xyz|ru|cn|co|info|link|click)\b\S*~i', '', $s) ?? ''), 0, 40)); }
 function ka_settings(): array { $j = json_decode((string)@file_get_contents(data_dir() . '/settings.json'), true); return is_array($j) ? $j : []; }
 function ka_save_settings(array $s): bool { $f = data_dir() . '/settings.json'; $ok = @file_put_contents($f, json_encode($s, JSON_UNESCAPED_SLASHES), LOCK_EX) !== false; @chmod($f, 0600); return $ok; }
 /* the admin secret: a password set with "Forgot password?" (stored hashed in settings.json) wins over the one in keikoarts-config.php */
@@ -260,6 +262,7 @@ switch ($action) {
     if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) fail(400, 'Please check your email address.');
     $dc = clean_discord((string)($in['discord'] ?? ''));
     if ($email === '' && $dc === '') fail(400, 'Please add your email or your Discord username so I can reply even after you leave.');   // also blocks old cached pages without the contact fields
+    if ($email !== '') rate_limit('startmail:' . strtolower($email), 5, 86400);   // at most 5 new chats (with an automatic email) a day to one address
     $id = bin2hex(random_bytes(12)); $tok = bin2hex(random_bytes(24)); $now = time();
     $db = db(); $db->beginTransaction();
     $db->prepare('INSERT INTO conversations(id, token_hash, name, email, discord, page, created, updated, unread_admin) VALUES(?,?,?,?,?,?,?,?,1)')
@@ -400,7 +403,7 @@ switch ($action) {
     $emailed = false;
     $st = $db->prepare('SELECT name, email FROM conversations WHERE id = ?'); $st->execute([$id]); $cv = $st->fetch();
     if ($cv && ($cv['email'] ?? '') !== '' && empty($in['no_email'])) {
-      $nm = (string)($cv['name'] ?: 'there'); if (preg_match('/^Visitor [0-9A-F]{4}$/', $nm)) $nm = 'there';
+      $nm = ka_safe_name((string)($cv['name'] ?? '')) ?: 'there'; if (preg_match('/^Visitor [0-9A-F]{4}$/', $nm)) $nm = 'there';
       $link = 'https://keikoartist.com/#chat';
       $emailed = chat_mail((string)$cv['email'], "$agent from KeikoArts replied to your message",
         "Hi $nm,\n\n$agent replied to your chat on keikoartist.com:\n\n$text\n\nJust reply to this email, or continue the chat on the website (same device): $link\n\nKeikoArts",
