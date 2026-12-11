@@ -2,3 +2,4 @@ keikoarts-config.php
 chat-data/
 *.zip
 !lib/assets/*.zip
+__pycache__/
