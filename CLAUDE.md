@@ -175,8 +175,8 @@ Fixed 11 Dec 2026:
 - Upload quota 300 MB per connection per day; deleting an order also clears the payer email, review and (if chosen) stamp card / waitlist / carts; `/.well-known/security.txt`; `X-Robots-Tag: noindex` on order-api.php; robots.txt no longer lists admin/API.
 
 Open / decisions:
-- LAIN-01: old WordPress still runs on keikoartist.com (plugins readable at /wp-json/). Owner to decide: remove (backup first) or keep and audit separately.
-- AKS-08: no 2FA on the admin login (needs owner OK, changes the login screen).
+- LAIN-01 (fixed 11 Dec 2026, owner "perbaiki semua"): old WordPress is blocked in tools/htaccess_block.txt (wp-admin, wp-includes, wp-content, wp-json, wp-login.php, xmlrpc.php, /index.php, ?rest_route= → 404, and any URL that is not a real file or folder → the site's 404.html). Its files are NOT deleted. To undo: remove the lines up to "END old WordPress" and run htaccess.yml. Deleting the files later (after a backup) is the owner's call.
+- AKS-08 (fixed 11 Dec 2026): admin login 2FA. After the password, a NEW device gets a 6-digit code on Discord (order webhook) and Keiko's Gmail (gmail_user), valid 10 min, 5 tries; the device is then remembered 30 days (`ka_dev` in the browser, HMAC with admin_key). If neither Discord nor Gmail is set up, the code step is skipped (logged) so Keiko is never locked out.
 - DAT-03 (Rendah): order key in tracking/PDF links. Risk accepted by Claude pending owner OK, until 11 Jun 2027 (Referrer-Policy same-origin, one key = one order).
 - Owner actions: 2FA on Rumahweb, domain registrar, Google, GitHub, PayPal, Discord; check PHP version in cPanel (7.4 is end of life) and `display_errors` Off; backups of keikoarts-data.
 - Next: enforce CSP after a week of clean report-only; re-audit by 11 Jun 2027.
