@@ -461,11 +461,25 @@ function after_response(callable $job): void {
 /* ---------- admin auth (same login/token as the chat inbox) ---------- */
 function admin_pw(array $cfg): string { $h = (string)(settings()['admin_pw_hash'] ?? ''); return $h !== '' ? $h : trim((string)($cfg['chat_admin_password'] ?? '')); }   // same secret as chat-api.php (password set via "Forgot password?" wins)
 function admin_key(array $cfg): string { return hash_hmac('sha256', 'keikoarts-admin-v1', admin_pw($cfg)); }
+/* admin sessions (security audit 11 Dec 2026): tokens last 24 h and renew while Keiko uses the admin; "Log out" ends every session (sess_v) */
+define('ADMIN_TTL', 86400);
+function admin_sig(array $cfg, string $exp): string { $v = (int)(settings()['sess_v'] ?? 1); return hash_hmac('sha256', $exp . '|v' . $v, admin_key($cfg)); }
+function make_token(array $cfg): string { $exp = (string)(time() + ADMIN_TTL); return $exp . '.' . admin_sig($cfg, $exp); }
+/* admin activity log (who did what, when, from which IP), outside the public folder; kept small */
+function admin_log(string $act, string $detail = ''): void {
+  $f = data_dir() . '/admin-log.txt';
+  $line = json_encode(['t' => time(), 'ip' => client_ip(), 'a' => mb_substr($act, 0, 40), 'd' => mb_substr($detail, 0, 120)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n";
+  if (@filesize($f) > 400000) { $old = @file($f) ?: []; @file_put_contents($f, implode('', array_slice($old, -1500)), LOCK_EX); }
+  @file_put_contents($f, $line, FILE_APPEND | LOCK_EX); @chmod($f, 0600);
+}
+function admin_check(array $cfg, string $t): void {
+  if (!preg_match('/^(\d{10})\.([a-f0-9]{64})$/', $t, $m)) fail(401, 'login required');
+  if ((int)$m[1] < time() || !hash_equals(admin_sig($cfg, $m[1]), $m[2])) fail(401, 'login required');
+  if ((int)$m[1] - time() < ADMIN_TTL - 4 * 3600 && !headers_sent()) header('X-Auth-Renew: ' . make_token($cfg));   // still active: a fresh 24 h token
+}
 function require_admin(array $cfg, array $in): void {
   if (strlen(admin_pw($cfg)) < 8) fail(401, 'login required');
-  $t = (string)($_SERVER['HTTP_X_AUTH'] ?? ($in['_auth'] ?? ''));
-  if (!preg_match('/^(\d{10})\.([a-f0-9]{64})$/', $t, $m)) fail(401, 'login required');
-  if ((int)$m[1] < time() || !hash_equals(hash_hmac('sha256', $m[1], admin_key($cfg)), $m[2])) fail(401, 'login required');
+  admin_check($cfg, (string)($_SERVER['HTTP_X_AUTH'] ?? ($in['_auth'] ?? '')));
 }
 function order_row(string $id): array {
   if (!preg_match(ORDER_ID_RE, $id)) fail(400, 'bad id');
@@ -1441,6 +1455,8 @@ $in = json_decode($raw, true);
 if (!is_array($in)) fail(400, 'bad json');
 require_admin($cfg, $in);
 $action = (string)($in['action'] ?? '');
+if (!in_array($action, ['count', 'list', 'get', 'pdf', 'brief', 'file', 'stats', 'settings_get', 'storage', 'ipnlog', 'shop_list', 'admin_log', 'pdflink', 'paylink'], true))
+  admin_log($action, (string)($in['id'] ?? '') . (isset($in['status']) && is_string($in['status']) ? ' → ' . $in['status'] : '') . (isset($in['total']) && is_numeric($in['total']) ? ' total ' . $in['total'] : ''));
 
 switch ($action) {
   case 'count': {
@@ -1674,6 +1690,10 @@ switch ($action) {
     $lines = @file(data_dir() . '/spins.csv', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
     foreach (array_reverse(array_slice($lines, -30)) as $ln) { $c = explode(',', $ln); if (count($c) >= 4) $spins[] = ['t' => $c[0], 'code' => $c[1], 'prize' => $c[2], 'visitor' => $c[3]]; }
     jout(200, ['days' => $days, 'sources' => array_slice($src, 0, 8, true), 'spins' => $spins]);
+  }
+  case 'admin_log': {   // admin Settings: recent logins and admin actions
+    $rows = array_slice(@file(data_dir() . '/admin-log.txt', FILE_IGNORE_NEW_LINES) ?: [], -60);
+    jout(200, ['log' => array_values(array_filter(array_map(function ($l) { return json_decode($l, true); }, array_reverse($rows))))]);
   }
   case 'settings_get': {
     $h = discord_hook($cfg);

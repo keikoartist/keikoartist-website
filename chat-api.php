@@ -215,13 +215,26 @@ function ka_post_json(string $url, array $payload, array $headers = []): int {
   curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch); return $code;
 }
 function admin_key(array $cfg): string { return hash_hmac('sha256', 'keikoarts-admin-v1', admin_pw($cfg)); }
-function make_token(array $cfg): string { $exp = time() + 60 * 60 * 24 * 14; return $exp . '.' . hash_hmac('sha256', (string)$exp, admin_key($cfg)); }
+/* admin sessions (security audit 11 Dec 2026): tokens last 24 h and renew while Keiko uses the admin; "Log out" ends every session (sess_v) */
+define('ADMIN_TTL', 86400);
+function admin_sig(array $cfg, string $exp): string { $v = (int)(ka_settings()['sess_v'] ?? 1); return hash_hmac('sha256', $exp . '|v' . $v, admin_key($cfg)); }
+function make_token(array $cfg): string { $exp = (string)(time() + ADMIN_TTL); return $exp . '.' . admin_sig($cfg, $exp); }
+/* admin activity log (who did what, when, from which IP), outside the public folder; kept small */
+function admin_log(string $act, string $detail = ''): void {
+  $f = data_dir() . '/admin-log.txt';
+  $line = json_encode(['t' => time(), 'ip' => client_ip(), 'a' => mb_substr($act, 0, 40), 'd' => mb_substr($detail, 0, 120)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n";
+  if (@filesize($f) > 400000) { $old = @file($f) ?: []; @file_put_contents($f, implode('', array_slice($old, -1500)), LOCK_EX); }
+  @file_put_contents($f, $line, FILE_APPEND | LOCK_EX); @chmod($f, 0600);
+}
+function admin_check(array $cfg, string $t): void {
+  if (!preg_match('/^(\d{10})\.([a-f0-9]{64})$/', $t, $m)) fail(401, 'login required');
+  if ((int)$m[1] < time() || !hash_equals(admin_sig($cfg, $m[1]), $m[2])) fail(401, 'login required');
+  if ((int)$m[1] - time() < ADMIN_TTL - 4 * 3600 && !headers_sent()) header('X-Auth-Renew: ' . make_token($cfg));   // still active: a fresh 24 h token
+}
 function require_admin(array $cfg): void {
   if (strlen(admin_pw($cfg)) < 8) fail(401, 'login required');
   global $in;
-  $t = (string)($_SERVER['HTTP_X_AUTH'] ?? ($in['_auth'] ?? ''));
-  if (!preg_match('/^(\d{10})\.([a-f0-9]{64})$/', $t, $m)) fail(401, 'login required');
-  if ((int)$m[1] < time() || !hash_equals(hash_hmac('sha256', $m[1], admin_key($cfg)), $m[2])) fail(401, 'login required');
+  admin_check($cfg, (string)($_SERVER['HTTP_X_AUTH'] ?? ($in['_auth'] ?? '')));
 }
 
 /* ---------- router ---------- */
@@ -298,11 +311,22 @@ switch ($action) {
     $k = 'login:' . client_ip(); $db = db(); $now = time();
     $st = $db->prepare('SELECT COUNT(*) FROM hits WHERE k = ? AND t > ?'); $st->execute([hash('sha256', $k), $now - 600]);
     if ((int)$st->fetchColumn() >= 10) fail(429, 'Too many wrong attempts. Please wait 10 minutes and try again.');
+    $ga = hash('sha256', 'login:all'); $st->execute([$ga, $now - 900]); $gfail = (int)$st->fetchColumn();   // wrong passwords from every IP together (last 15 min)
+    if ($gfail >= 30) fail(429, 'Too many wrong attempts on this account. Please wait 15 minutes and try again.');
     usleep(300000);
     if (!admin_pw_ok($cfg, trim((string)($in['password'] ?? '')))) {
       $db->prepare('INSERT INTO hits(k,t) VALUES(?,?)')->execute([hash('sha256', $k), $now]);
+      $db->prepare('INSERT INTO hits(k,t) VALUES(?,?)')->execute([$ga, $now]);
+      admin_log('login_failed');
+      $s = ka_settings();
+      if ($gfail + 1 >= 10 && (int)($s['login_alert'] ?? 0) < $now - 3600 && ($hook = ka_hook($cfg))) {   // tell Keiko once an hour when someone keeps guessing
+        $s['login_alert'] = $now; ka_save_settings($s);
+        ka_post_json($hook, ['username' => 'KeikoArts Admin', 'allowed_mentions' => ['parse' => []], 'embeds' => [['title' => '⚠️ Many wrong admin passwords', 'color' => 0xE0A800,
+          'description' => ($gfail + 1) . " wrong passwords on keikoartist.com/admin in the last 15 minutes. If this was not you, change the admin password (Forgot password?) and turn on 2FA on your accounts."]]]);
+      }
       fail(401, 'Wrong password.');
     }
+    admin_log('login');
     out(200, ['token' => make_token($cfg)]);
   }
   case 'reset_request': {   // "Forgot password?": a one-time link (30 min) goes to Keiko's Discord and email
@@ -333,12 +357,17 @@ switch ($action) {
     if (mb_strlen(trim($new)) < 8 || mb_strlen($new) > 200) fail(400, 'Please use at least 8 characters.');
     $s['admin_pw_hash'] = password_hash(trim($new), PASSWORD_DEFAULT); unset($s['reset_hash'], $s['reset_exp']); $s['admin_pw_changed'] = time();
     if (!ka_save_settings($s)) fail(500, 'Could not save the new password. Please try again.');
+    admin_log('password_reset');
     $hook = ka_hook($cfg);
     if ($hook) ka_post_json($hook, ['username' => 'KeikoArts Admin', 'allowed_mentions' => ['parse' => []], 'embeds' => [['title' => '✅ Admin password changed', 'color' => 0x1D9A55, 'description' => 'The admin password for keikoartist.com/admin was just changed. Other devices need to log in again.']]]);
     out(200, ['token' => make_token($cfg)]);
   }
   case 'me': { require_admin($cfg); out(200); }
-  case 'logout': { out(200); }
+  case 'logout': {   // ends the session on every device (old tokens stop working)
+    require_admin($cfg);
+    $s = ka_settings(); $s['sess_v'] = (int)($s['sess_v'] ?? 1) + 1; ka_save_settings($s); admin_log('logout');
+    out(200);
+  }
   case 'list': {
     require_admin($cfg);
     $status = ($in['status'] ?? 'open') === 'closed' ? 'closed' : 'open';

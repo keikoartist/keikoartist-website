@@ -284,7 +284,7 @@ select{padding:5px 9px;border-radius:8px;font-size:12px}
     <button class="btn ghost small notify" id="notifyBtn" type="button" hidden>🔔 Enable alerts</button>
     <button class="btn ghost small" id="setBtn" type="button">⚙️<span class="set-txt"> Settings</span></button>
     <a class="btn ghost small" href="../" id="toSite">🌐 Website</a>
-    <button class="btn ghost small" id="logout" type="button">Log out</button>
+    <button class="btn ghost small" id="logout" type="button" title="Logs out on every device">Log out</button>
   </div>
   <div class="main" id="main">
     <aside class="list">
@@ -337,6 +337,11 @@ select{padding:5px 9px;border-radius:8px;font-size:12px}
     <div class="set-btns"><button class="btn" type="button" id="dcSave">Save</button><button class="btn ghost" type="button" id="dcDel" hidden>Turn off</button></div>
     <div class="set-msg" id="dcMsg" role="status"></div>
     <hr class="set-hr">
+    <h3>🛡️ Recent admin activity</h3>
+    <p class="muted">Logins, wrong passwords and changes made in this admin (last 60). If you see something you did not do, change your password with "Forgot password?" and tap Log out.</p>
+    <div class="set-btns"><button class="btn ghost" type="button" id="logShow">Show activity</button></div>
+    <ol class="set-steps" id="logList" hidden style="max-height:260px;overflow:auto;font-size:12.5px"></ol>
+    <hr class="set-hr">
     <h3>💬 Send invoices to Discord DMs</h3>
     <p class="muted">Adds "💬 Send to client's Discord" in every order: your bot sends the invoice message (PayPal link + PDF) as a DM. It works only when the client is in your KeikoArts server and allows DMs from server members.</p>
     <div class="set-status" id="botStatus">Checking…</div>
@@ -380,8 +385,10 @@ const CANNED=['Could you leave your email or Discord username in the chat (tap �
   "Please send a request through the order form so I can review your brief ♡",
   "Thank you! I'll get back to you within 6 hours."
 ];
+// the server sends a fresh 24 h login while the admin is in use (security audit 11 Dec 2026)
+function renew(r){const n=r.headers.get('X-Auth-Renew');if(n&&/^\d{10}\.[a-f0-9]{64}$/.test(n)){auth=n;store.set('ka_auth',n);}return r;}
 async function api(data){
-  const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','X-Auth':auth},body:JSON.stringify(Object.assign({_auth:auth},data)),cache:'no-store'});
+  const r=renew(await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','X-Auth':auth},body:JSON.stringify(Object.assign({_auth:auth},data)),cache:'no-store'}));
   let j={};try{j=await r.json()}catch(_){}
   if((r.status===401||j.error==='login required')&&data.action!=='login'&&data.action!=='me'){auth='';store.set('ka_auth','');showLogin();$('#loginErr').textContent='Session expired, please log in again.';throw new Error('login');}
   if(!r.ok||j.ok===false)throw new Error(j.error||'Connection problem');
@@ -418,7 +425,7 @@ $('#resetForm').addEventListener('submit',async e=>{e.preventDefault();$('#reset
     history.replaceState(null,'',location.pathname);$('#resetForm').hidden=true;$('#loginForm').hidden=false;$('#npw').value=$('#npw2').value='';showApp();}
   catch(err){$('#resetErr').textContent=err.message;}
 });
-$('#logout').onclick=()=>{auth='';store.set('ka_auth','');cur=null;showLogin();};
+$('#logout').onclick=async()=>{if(auth){try{await api({action:'logout'});}catch(_){}}auth='';store.set('ka_auth','');cur=null;showLogin();};   // logs out on every device
 
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));status=b.dataset.s;loadList();});
 
@@ -521,7 +528,7 @@ const OAPI='../order-api.php', ST_LABEL={new:'New',paid:'Paid',in_progress:'In p
 let mode='chat', ostatus='open', ocur=null, lastNew=-1, oTimer, blobUrls=[];
 const usd=n=>(Number(n)<0?'-':'')+'$'+Math.abs(Number(n||0)).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 async function oapi(data,raw){
-  const r=await fetch(OAPI,{method:'POST',headers:{'Content-Type':'application/json','X-Auth':auth},body:JSON.stringify(Object.assign({_auth:auth},data)),cache:'no-store'});
+  const r=renew(await fetch(OAPI,{method:'POST',headers:{'Content-Type':'application/json','X-Auth':auth},body:JSON.stringify(Object.assign({_auth:auth},data)),cache:'no-store'}));
   if(r.status===401){auth='';store.set('ka_auth','');showLogin();$('#loginErr').textContent='Session expired, please log in again.';throw new Error('login');}
   if(raw&&r.ok&&!/json/.test(r.headers.get('content-type')||''))return r.blob();
   let j={};try{j=await r.clone().json()}catch(_){if(raw){if(!r.ok)throw new Error('File not found');return r.blob();}}
@@ -779,7 +786,7 @@ async function openOrder(id){
     for(let i=0;i<fs.length;i++){const f=fs[i];if(f.size>9*1048576){alert(f.name+' is bigger than 9 MB. Put it on Google Drive and paste the link below.');continue;}
       dvUP.textContent='Uploading '+(i+1)+' of '+fs.length+': '+f.name+'…';
       const fd=new FormData();fd.append('id',id);fd.append('_auth',auth);fd.append('f',f,f.name);
-      try{const r=await fetch(OAPI+'?a=dup',{method:'POST',headers:{'X-Auth':auth},body:fd,cache:'no-store'});let j={};try{j=await r.json();}catch(_){}
+      try{const r=renew(await fetch(OAPI+'?a=dup',{method:'POST',headers:{'X-Auth':auth},body:fd,cache:'no-store'}));let j={};try{j=await r.json();}catch(_){}
         if(r.status===401){auth='';store.set('ka_auth','');showLogin();return;}
         if(!r.ok||j.ok===false)alert(f.name+': '+(j.error||('upload failed ('+r.status+')')));else dvDraw(j.files);}catch(e){alert(f.name+': connection problem');}}
     dvUP.textContent='';dvIn.value='';dvIn.disabled=false;};
@@ -883,6 +890,8 @@ function dcMsg(t,ok){const m=$('#dcMsg');m.textContent=t||'';m.classList.toggle(
 $('#dcSave').onclick=async()=>{const id=$('#dcId').value.trim(),k=$('#dcSecret').value.trim();if(!id||!k){dcMsg('Paste the Client ID and the Client Secret first.');return;}
   dcMsg('Saving…',true);try{const r=await oapi({action:'dc_set',dc_client_id:id,dc_secret:k});$('#dcSecret').value='';dcMsg(r.guild?'Saved ✓ Try it: open a free asset on the site and press "Check with Discord".':'Saved ✓ (the server id will be read from your invite on the first check)',true);loadSettings();}catch(e){if(e.message!=='login')dcMsg(e.message);}};
 $('#dcDel').onclick=async()=>{try{await oapi({action:'dc_set',dc_client_id:'',dc_secret:''});dcMsg('Turned off.',true);loadSettings();}catch(e){if(e.message!=='login')dcMsg(e.message);}};
+$('#logShow').onclick=async()=>{const L=$('#logList');try{const j=await oapi({action:'admin_log'});const nm={login:'Logged in',login_failed:'Wrong password',logout:'Logged out',password_reset:'Password changed'};
+  L.replaceChildren(...(j.log.length?j.log:[{t:0,a:'',d:'Nothing yet'}]).map(x=>el('li',null,(x.t?fmt(x.t)+' · ':'')+(nm[x.a]||x.a.replace(/_/g,' '))+(x.d?' · '+x.d:'')+(x.ip?' · IP '+x.ip:''))));L.hidden=false;}catch(e){if(e.message!=='login')alert(e.message);}};
 function botMsg(t,ok){const m=$('#botMsg');m.textContent=t||'';m.classList.toggle('ok',!!ok);}
 $('#botSave').onclick=async()=>{const t=$('#botTok').value.trim();if(!t){botMsg('Paste the bot token first.');return;}
   botMsg('Checking with Discord…',true);try{const r=await oapi({action:'bot_set',token:t});$('#botTok').value='';botMsg('Saved ✓ Bot @'+r.bot_name+'. Now tap "Add the bot to my server".',true);loadSettings();}catch(e){if(e.message!=='login')botMsg(e.message);}};
