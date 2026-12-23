@@ -1222,7 +1222,7 @@ let seen=false;try{seen=!!localStorage.getItem(KEY+'-seen')}catch(_){seen=true}
   const p=$('#startPill'),c=$('#cStart');if(p){p.innerHTML='<svg class="ic" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M13 2 5 14h6l-1 8 8-12h-6l1-8Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>'+esc(SLOTS.start);p.hidden=false;}if(c){c.textContent=SLOTS.start+'.';c.hidden=false;}})();
 (function(){const b=$('#slotBadge');if(b&&typeof SLOTS!=='undefined'){b.textContent=SLOTS.text;b.className='slot-badge '+(SLOTS.open?'open':'closed');
   const xm=typeof SEASON!=='undefined'&&SEASON.christmas&&SEASON.orderBy&&SLOTS.open&&new Date()<new Date(SEASON.until)&&new Date()<=new Date(SEASON.orderBy+'T23:59:59+07:00');
-  const st=SLOTS.open?'<span class="sb-main sb-cute"><img class="sb-emote" src="images/contact-emote.webp" alt="" width="244" height="258" decoding="async"><span class="sb-txt"><span class="sb-lbl">Commissions</span><b class="sb-open"><i class="sb-live" aria-hidden="true"></i>open</b></span></span>':'';
+  const st=SLOTS.open?'<span class="sb-main sb-cute"><img class="sb-emote" src="images/s/contact-emote-140.webp" alt="" width="140" height="148" decoding="async"><span class="sb-txt"><span class="sb-lbl">Commissions</span><b class="sb-open"><i class="sb-live" aria-hidden="true"></i>open</b></span></span>':'';
   if(st){b.innerHTML=st;b.classList.add('sb-split');}
   if(!SLOTS.open){const nb=document.createElement('button');nb.type='button';nb.className='how-btn nt-btn';nb.dataset.notify='Any';nb.textContent='Notify me when commissions open';b.after(nb);}
   // hero badge shows only "Commissions open" (owner, Nov 2026); the Christmas deadline stays in the order form
