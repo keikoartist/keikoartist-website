@@ -59,6 +59,7 @@ RewriteRule ^images/(t/)?vtuber\-witch\.webp$ /images/$1custom-vtuber-model-witc
 # Old WordPress switched off from the web (security audit 11 Dec 2026). Its files stay on the server.
 # To undo: delete the lines from here to "END old WordPress" and run htaccess.yml.
 RewriteRule ^(wp-admin|wp-includes|wp-content|wp-json)(/|$) - [R=404,L]
+RewriteRule ^index-wp\.php$ - [R=404,L]
 RewriteRule ^(wp-login|xmlrpc|wp-cron|wp-signup|wp-trackback|wp-comments-post|wp-links-opml|wp-mail|wp-activate|wp-load|wp-settings|wp-config|wp-blog-header)\.php$ - [R=404,L]
 RewriteCond %{THE_REQUEST} \s/+index\.php[?/\s] [NC]
 RewriteRule ^ - [R=404,L]

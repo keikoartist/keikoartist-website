@@ -570,7 +570,6 @@ https://discord.gg/FbgWxMPjf
   const payUrl=PAY_ON()?paypalLink(due,id,label):'';
   const ok=await sendCopy(buildCopy(id,payUrl,t.date,refFiles.length?refFiles.length+' file(s) could not be uploaded: ask the client to send them on Discord':''));
   if(ok){
-    if(location.protocol.startsWith('http')){try{fetch('notify-discord.php',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({id,due:$('#fDue').value,service:$('#fService').value,package:$('#fPackage').value,addons:$('#fAddons').value,total,plan,name,email:$('#fEmail').value,discord:$('#fDiscord').value,deadline:$('#fDeadline').value,refs:[refFiles.length?refFiles.length+' file(s) attached (see email)':'',form['Reference links'].value].filter(Boolean).join(' · '),details:(cmOn?`[${usageVal()} use] `:'')+$('#fDetails').value,_honey:form._honey.value})}).catch(()=>{});}catch(_){}}
     const lastInv={id,due,plan,payUrl:'',rows,emailed:!!$('#fEmail').value,warn:refFiles.length?'Please email your reference images to keikoarts22@gmail.com (they could not be uploaded).':''};
     saveInvoice(Object.assign({},lastInv,{warn:''}));
     done(lastInv);

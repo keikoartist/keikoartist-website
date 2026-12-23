@@ -28,6 +28,21 @@ const MAX_UPLOAD_FILE  = 40 * 1024 * 1024;            // files uploaded in piece
 const MAX_ORDER_UPLOAD = 60 * 1024 * 1024;            // all references of one order together
 const UPLOAD_CHUNK_MAX = 4 * 1024 * 1024;
 const ALLOWED_EXT = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'pdf', 'psd', 'clip', 'heic'];
+/* the first bytes must match the file type, not only the name (audit 23 Dec 2026, INP-04) */
+function file_sig_ok(string $path, string $ext): bool {
+  $h = (string)@file_get_contents($path, false, null, 0, 16);
+  switch ($ext) {
+    case 'jpg': case 'jpeg': return strncmp($h, "\xFF\xD8\xFF", 3) === 0;
+    case 'png':  return strncmp($h, "\x89PNG\r\n\x1A\n", 8) === 0;
+    case 'gif':  return strncmp($h, 'GIF8', 4) === 0;
+    case 'webp': return strncmp($h, 'RIFF', 4) === 0 && substr($h, 8, 4) === 'WEBP';
+    case 'pdf':  return strncmp($h, '%PDF-', 5) === 0;
+    case 'psd':  return strncmp($h, '8BPS', 4) === 0;
+    case 'heic': return substr($h, 4, 4) === 'ftyp';
+    case 'clip': return strncmp($h, 'CSFCHUNK', 8) === 0;
+  }
+  return false;
+}
 const MAIL_ATTACH_MAX = 15 * 1024 * 1024;              // bigger uploads stay in the admin inbox only
 const DISCORD_USER   = 'https://discord.gg/FbgWxMPjf';   // Keiko's Discord server invite
 const STATUSES       = ['new', 'paid', 'in_progress', 'done', 'cancelled'];
@@ -493,7 +508,7 @@ function after_response(callable $job): void {
 function admin_pw(array $cfg): string { $h = (string)(settings()['admin_pw_hash'] ?? ''); return $h !== '' ? $h : trim((string)($cfg['chat_admin_password'] ?? '')); }   // same secret as chat-api.php (password set via "Forgot password?" wins)
 function admin_key(array $cfg): string { return hash_hmac('sha256', 'keikoarts-admin-v1', admin_pw($cfg)); }
 /* admin sessions (security audit 11 Dec 2026): tokens last 24 h and renew while Keiko uses the admin; "Log out" ends every session (sess_v) */
-define('ADMIN_TTL', 86400);
+define('ADMIN_TTL', 3600);   // admin session ends after 1 hour without use (audit 23 Dec 2026, was 24 h); renewed while the admin is used; known devices need no new code
 function admin_sig(array $cfg, string $exp): string { $v = (int)(settings()['sess_v'] ?? 1); return hash_hmac('sha256', $exp . '|v' . $v, admin_key($cfg)); }
 function make_token(array $cfg): string { $exp = (string)(time() + ADMIN_TTL); return $exp . '.' . admin_sig($cfg, $exp); }
 /* admin activity log (who did what, when, from which IP), outside the public folder; kept small */
@@ -506,7 +521,7 @@ function admin_log(string $act, string $detail = ''): void {
 function admin_check(array $cfg, string $t): void {
   if (!preg_match('/^(\d{10})\.([a-f0-9]{64})$/', $t, $m)) fail(401, 'login required');
   if ((int)$m[1] < time() || !hash_equals(admin_sig($cfg, $m[1]), $m[2])) fail(401, 'login required');
-  if ((int)$m[1] - time() < ADMIN_TTL - 4 * 3600 && !headers_sent()) header('X-Auth-Renew: ' . make_token($cfg));   // still active: a fresh 24 h token
+  if ((int)$m[1] - time() < ADMIN_TTL - 300 && !headers_sent()) header('X-Auth-Renew: ' . make_token($cfg));   // still active: a fresh 1 h token
 }
 function require_admin(array $cfg, array $in): void {
   if (strlen(admin_pw($cfg)) < 8) fail(401, 'login required');
@@ -523,10 +538,10 @@ try {
 /* =================== public: health check (upload limits) =================== */
 if (($_GET['a'] ?? '') === 'ping') {
   if (!empty($_GET['defer'])) { rate_limit('defer:' . client_ip(), 10, 3600); after_response(function () { usleep(3000000); }); }   // self-test: the answer must arrive before this 3 s job ends
-  jout(200, ['gd' => function_exists('imagecreatefromstring'), 'gd_webp' => function_exists('imagecreatefromwebp'), 'upload_max' => ini_get('upload_max_filesize'), 'post_max' => ini_get('post_max_size'), 'max_file_uploads' => (int)ini_get('max_file_uploads'),
-             'mail' => function_exists('mail'), 'mail_in_disabled_list' => stripos((string)ini_get('disable_functions'), 'mail') !== false,
+  if (!empty($_GET['pdf'])) rate_limit('pingpdf:' . client_ip(), 10, 3600);
+  jout(200, ['gd' => function_exists('imagecreatefromstring'), 'gd_webp' => function_exists('imagecreatefromwebp'),   // audit 23 Dec 2026: no PHP version or server limits in this public answer
              'pdf' => !empty($_GET['pdf']) ? (function () { try { $s = order_pdf(['id' => 'INV-0000-0000', 'kind' => 'custom', 'name' => 'Test Ünïcode 名前', 'discord' => 'test', 'email' => '', 'service' => 'Custom Inquiry', 'package' => '', 'plan' => 'Full payment', 'price' => 100, 'tax' => 13, 'total' => 113, 'due' => 113, 'created' => time(), 'files' => '[]', 'fields' => json_encode(['Details' => "Line one ♡ 🎀\nCafé – “quotes”", 'Usage' => 'Personal'])]); return substr($s, 0, 5) === '%PDF-' ? strlen($s) : 'bad output'; } catch (Throwable $e) { return 'error: ' . $e->getMessage(); } })() : null,
-             'php' => PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION, 'sqlite' => in_array('sqlite', PDO::getAvailableDrivers(), true), 'data_writable' => is_writable(data_dir()),
+             'php_supported' => PHP_VERSION_ID >= 80100, 'sqlite' => in_array('sqlite', PDO::getAvailableDrivers(), true), 'data_writable' => is_writable(data_dir()),
              'discord_set' => discord_hook($cfg) !== '',   // yes/no only, never the link
              'discord_reachable' => !empty($_GET['net']) ? (function () { rate_limit('net:' . client_ip(), 5, 3600); if (!function_exists('curl_init')) return 'no curl';
                  $ch = curl_init('https://discord.com/api/v10/gateway'); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 6, CURLOPT_CONNECTTIMEOUT => 4]);
@@ -549,9 +564,11 @@ if (($_GET['a'] ?? '') === 'pdf') {
   $t = null;
   if (isset($_GET['t'])) {
     $tv = (string)$_GET['t'];
-    $sg = (string)($_GET['s'] ?? '');   // links made before 11 Dec 2026 were signed with the view key: still shown (PDF only)
-    if (!preg_match('/^\d{1,6}\.\d{2}$/', $tv) || !(hash_equals(pay_sig("$id|$tv"), $sg) || hash_equals(substr(hash_hmac('sha256', "$id|$tv", $k), 0, 16), $sg))) $nf();
-    $t = (float)$tv;
+    $sg = (string)($_GET['s'] ?? '');
+    if (!preg_match('/^\d{1,6}\.\d{2}$/', $tv)) $nf();
+    if (hash_equals(pay_sig("$id|$tv"), $sg)) $t = (float)$tv;   // total set by Keiko in the admin
+    elseif (hash_equals(substr(hash_hmac('sha256', "$id|$tv", $k), 0, 16), $sg)) { if ((float)$tv >= (float)$o['total'] - 0.004) $t = (float)$tv; }   // old link (view-key signed, before 11 Dec 2026): never lowers the price (audit 23 Dec: a lower one made a server-signed $1 pay link)
+    else $nf();
   }
   try { $pdf = order_pdf($o, $t); } catch (Throwable $e) { http_response_code(500); page('Sorry', '<h1>Sorry</h1><p>The invoice could not be opened right now. Please try again in a minute.</p>'); }
   header('Content-Type: application/pdf'); header('Content-Disposition: inline; filename="KeikoArts-' . $id . '.pdf"');
@@ -618,6 +635,7 @@ if (($_GET['a'] ?? '') === 'upload') {
   if (!$fh || !$in) fail(500, 'Upload failed (storage).');
   ftruncate($fh, $offset); fseek($fh, $offset); stream_copy_to_stream($in, $fh); fclose($in); fclose($fh);
   clearstatcache(); $now = (int)filesize($part); $done = $now >= $size;
+  if ($done && !file_sig_ok($part, $ext)) { @unlink($part); fail(400, 'This file does not look like a real .' . $ext . ' file. Please send the original image, PDF, PSD or CLIP file.'); }
   if ($done) { @rename($part, "$dir/$fid.$ext"); @file_put_contents("$dir/$fid.json", json_encode(['name' => $name, 'size' => $now, 'ext' => $ext])); }
   @touch($dir);
   if (mt_rand(1, 40) === 1) cleanup_tmp();
@@ -1265,6 +1283,7 @@ if (($_GET['a'] ?? '') === 'submit') {
     elseif ($err === UPLOAD_ERR_INI_SIZE || $err === UPLOAD_ERR_FORM_SIZE || (int)$f['size'] > MAX_FILE_BYTES) $why = 'too big';
     elseif ($err !== UPLOAD_ERR_OK) $why = 'upload error ' . $err;
     elseif (!in_array($ext, $allowed, true)) $why = 'file type not allowed';
+    elseif (!file_sig_ok((string)$f['tmp_name'], $ext)) $why = 'not a real ' . $ext . ' file';
     if ($why === '') {
       $base = substr(preg_replace('/[^A-Za-z0-9\-]+/', '_', pathinfo($nm, PATHINFO_FILENAME)) ?: 'file', 0, 40);
       $safe = (count($files) + 1) . '-' . (trim($base, '_') ?: 'file') . '.' . $ext;

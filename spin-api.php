@@ -18,12 +18,12 @@ $host = preg_replace('/:\d+$/', '', strtolower($_SERVER['HTTP_HOST'] ?? ''));
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
 if ($origin && strtolower((string)parse_url($origin, PHP_URL_HOST)) !== $host) out(403, ['ok' => false, 'msg' => 'bad origin']);
 
-// rate limit: 3 spins / 10 min per IP
+// rate limit: 2 spins per IP per day (audit 23 Dec 2026, was 3 per 10 min: repeated spins collected 10% codes; the wheel is one spin per visitor)
 require_once __DIR__ . '/real-ip.php';
 $ip = ka_real_ip();
 $rl = sys_get_temp_dir() . '/ka_spin_' . md5($ip);
-$hits = array_filter(json_decode(@file_get_contents($rl) ?: '[]', true) ?: [], fn($t) => $t > time() - 600);
-if (count($hits) >= 3) out(429, ['ok' => false, 'msg' => 'too many']);
+$hits = array_filter(json_decode(@file_get_contents($rl) ?: '[]', true) ?: [], fn($t) => $t > time() - 86400);
+if (count($hits) >= 2) out(429, ['ok' => false, 'msg' => 'too many']);
 $hits[] = time(); @file_put_contents($rl, json_encode(array_values($hits)));
 
 $r = random_int(1, array_sum(WEIGHTS)); $g = 0;

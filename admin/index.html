@@ -418,16 +418,17 @@ $('#loginForm').addEventListener('submit',async e=>{
   catch(err){$('#loginErr').textContent=err.message;}
 });
 $('#forgotBtn').onclick=async()=>{const b=$('#forgotBtn'),m=$('#forgotMsg');b.disabled=true;b.textContent='Sending…';$('#loginErr').textContent='';
-  try{const j=await api({action:'reset_request'});const w=(j.sent||[]).map(x=>x==='discord'?'your Discord (order notifications channel)':'keikoarts22@gmail.com');
-    m.textContent='✅ Reset link sent to '+w.join(' and ')+'. Tap it to set a new password (valid 30 minutes).';m.hidden=false;b.textContent='Send again';}
+  try{await api({action:'reset_request'});
+    m.textContent='✅ Reset link sent to your Gmail. Tap it to set a new password (valid 30 minutes). After that you log in with the new password and the code from Discord.';m.hidden=false;b.textContent='Send again';}
   catch(e){$('#loginErr').textContent=e.message;b.textContent='Forgot password?';}
   b.disabled=false;};
 const RESET_TOK=(location.hash.match(/^#reset=([a-f0-9]{48})$/)||[])[1]||'';
 if(RESET_TOK){$('#loginForm').hidden=true;$('#resetForm').hidden=false;}
 $('#resetForm').addEventListener('submit',async e=>{e.preventDefault();$('#resetErr').textContent='';
   if($('#npw').value!==$('#npw2').value){$('#resetErr').textContent='The two passwords are not the same.';return;}
-  try{const j=await api({action:'reset_set',token:RESET_TOK,password:$('#npw').value});auth=j.token;store.set('ka_auth',auth);
-    history.replaceState(null,'',location.pathname);$('#resetForm').hidden=true;$('#loginForm').hidden=false;$('#npw').value=$('#npw2').value='';showApp();}
+  try{await api({action:'reset_set',token:RESET_TOK,password:$('#npw').value});auth='';store.set('ka_auth','');store.set('ka_dev','');
+    history.replaceState(null,'',location.pathname);$('#resetForm').hidden=true;$('#loginForm').hidden=false;$('#npw').value=$('#npw2').value='';
+    const m=$('#forgotMsg');m.textContent='✅ New password saved. Log in with it now (a login code comes to your Discord).';m.hidden=false;$('#pw').focus();}
   catch(err){$('#resetErr').textContent=err.message;}
 });
 $('#logout').onclick=async()=>{if(auth){try{await api({action:'logout'});}catch(_){}}auth='';store.set('ka_auth','');cur=null;showLogin();};   // logs out on every device

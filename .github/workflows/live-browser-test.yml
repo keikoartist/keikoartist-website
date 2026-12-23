@@ -28,7 +28,9 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         run: |
           B="https://keikoartist.com/order-api.php?a=submit"
-          for s in 1 3 7 12; do head -c $((s*1024*1024)) /dev/urandom > f$s.bin; done
+          # random test files that start with the real file signature (the server checks the first bytes since 23 Dec 2026)
+          mk(){ { printf "$2"; head -c $(($1*1024*1024)) /dev/urandom; } > f$1.bin; }
+          mk 1 '\xff\xd8\xff\xe0'; mk 3 '\xff\xd8\xff\xe0'; mk 7 '%%PDF-1.4\n'; mk 12 '8BPS'
           t(){ n=$1; shift; c=$(curl -s -o r.json -w "%{http_code}" -m 300 -H "Origin: https://keikoartist.com" -H "Referer: https://keikoartist.com/" -F "_dryrun=1" -F "Service=Custom Inquiry" -F "Name=Test" -F "email=test@example.com" -F "_price=100" -F "Details=file test" -F "Discord=Instagram: @test" "$@" "$B"); echo "::notice::$n -> HTTP $c $(jq -c '{ok,files,skipped_files,file_report,error}' r.json 2>/dev/null || head -c 150 r.json)"; }
           t jpg1MB -F "attachment1=@f1.bin;type=image/jpeg;filename=a.jpg"
           t jpg3MB -F "attachment1=@f3.bin;type=image/jpeg;filename=b.jpg"
