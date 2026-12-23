@@ -1343,8 +1343,21 @@ def guide_vts():
 # Christmas page (only built while SEASON is on): order-by date, the spin wheel prizes, popular prices. Facts only from index.html / app.js.
 _SEA = re.search(r'const SEASON = \{ christmas: (true|false), until: "([\d-]+)", orderBy: "([\d-]+)"', SRC)
 XMAS_ON = bool(_SEA and _SEA.group(1) == 'true' and datetime.date.today().isoformat() < _SEA.group(2))
+# Christmas page wording after the order-by date: [h1, lead, cta title, cta text, faq answer]. 1 = rush can still make it, 2 = too late even with rush.
+XM_LATE = {
+    1: ['Christmas VTuber Commissions',
+        'The regular order-by date for Christmas has passed. Rush delivery (+25%) takes about half the usual time: ask on Discord first whether your model can still be ready before Christmas. Every visitor can also spin the Christmas wheel once for a free extra.',
+        'Still hoping for Christmas?', 'Ask on Discord about rush delivery, or order now: every commission is done within 3 weeks.',
+        'Every commission is done within 3 weeks. The regular order-by date for Christmas has passed: ask on Discord about rush delivery (+25%).'],
+    2: ['Holiday VTuber Commissions',
+        'Christmas delivery is no longer possible this year: even rush delivery takes about 11 days. Order now and your model is ready in January, in time for a New Year debut. From December 25 to January 31 every VTuber model order (not the debut packages) also gets a free stream background, and every visitor can still spin the Christmas wheel once for a free extra.',
+        'Planning a New Year debut?', 'Every commission is done within 3 weeks. Questions first? Ask on Discord, it\'s free.',
+        'Not any more this year: even rush delivery takes about 11 days. Orders placed now are ready in January, within 3 weeks.'],
+}
+
 def guide_xmas():
     until, order_by = _SEA.group(2), _SEA.group(3)
+    rush_by = (datetime.date.fromisoformat(order_by[:4] + '-12-25') - datetime.timedelta(days=11)).isoformat()   # last day a rush order (about 11 days) can still be ready by Christmas
     fmt = lambda d: datetime.date.fromisoformat(d).strftime('%B %-d, %Y')
     appjs = open(os.path.join(ROOT, 'assets/app.js'), encoding='utf-8').read()
     gifts = json.loads(re.search(r"const GIFTS=(\[[^\]]*\])", appjs).group(1).replace("'", '"'))
@@ -1378,11 +1391,10 @@ def guide_xmas():
   </div></section>
 {guides_block("/christmas/")}
 {cta("Want your model before Christmas?", "Order by " + fmt(order_by) + ", or ask first on Discord.", "VTuber", "Start a project")}
-  <script>(function(){{if(new Date()<=new Date('{order_by}T23:59:59+07:00'))return;   // after the order-by date the page must not promise Christmas delivery
-    var h=document.getElementById('xmH1'),l=document.getElementById('xmLead'),c=document.querySelector('.cta p');
-    if(h)h.textContent='Christmas VTuber Commissions';
-    if(l)l.textContent='The regular order-by date for Christmas has passed. Rush delivery (+25%) takes about half the usual time: ask on Discord first whether your model can still be ready before Christmas. Every visitor can also spin the Christmas wheel once for a free extra.';
-    if(c)c.textContent='Ask on Discord about rush delivery, or order now: every commission is done within 3 weeks.';}})();</script>"""
+  <script>(function(){{var d=new Date();if(d<=new Date('{order_by}T23:59:59+07:00'))return;   // after the order-by date the page must not promise Christmas delivery
+    var t=d>new Date('{rush_by}T23:59:59+07:00')?{json.dumps(XM_LATE[2])}:{json.dumps(XM_LATE[1])};
+    var h=document.getElementById('xmH1'),l=document.getElementById('xmLead'),c=document.querySelector('.cta p'),c2=document.querySelector('.cta h2');
+    if(h)h.textContent=t[0];if(l)l.textContent=t[1];if(c2)c2.textContent=t[2];if(c)c.textContent=t[3];}})();</script>"""
     faq = [
         ('Will my VTuber model be ready before Christmas?', f'Every commission is done within 3 weeks, so orders placed by {fmt(order_by)} are ready before Christmas. After that date, ask on Discord about rush delivery (+25%).'),
         ('How does the Christmas wheel work?', f'Every visitor can spin once until {fmt(until)}. The prize comes with a code: add it in the order form and press Apply. 10% off comes off your total right away; other prizes are added to your order by hand.'),
@@ -1390,10 +1402,14 @@ def guide_xmas():
     ]
     title = 'Christmas VTuber Commissions | KeikoArts'
     desc = 'Christmas VTuber commissions at KeikoArts: Live2D models, PNGTubers and emotes, each done within 3 weeks (rush delivery on request), plus a Christmas wheel with a free extra.'   # no date here: search snippets stay long after the order-by date
-    if datetime.date.today().isoformat() > order_by:   # after the order-by date: the late wording is in the HTML itself (search engines, no-JS), not only swapped by the script
-        body = re.sub(r'(<h1 class="serif" id="xmH1">).*?(</h1>)', r'\1Christmas VTuber Commissions\2', body, count=1)
-        body = re.sub(r'(<p class="lead" id="xmLead">).*?(</p>)', lambda m: m[1] + 'The regular order-by date for Christmas has passed. Rush delivery (+25%) takes about half the usual time: ask on Discord first whether your model can still be ready before Christmas. Every visitor can also spin the Christmas wheel once for a free extra.' + m[2], body, count=1)
-        body = body.replace('Want your model before Christmas?', 'Still hoping for Christmas?').replace('Order by ' + fmt(order_by) + ', or ask first on Discord.', 'Ask on Discord about rush delivery, or order now: every commission is done within 3 weeks.')
+    today = datetime.date.today().isoformat()
+    stage = 2 if today > rush_by else 1 if today > order_by else 0
+    if stage:   # after the order-by date: the late wording is in the HTML itself (search engines, no-JS), not only swapped by the script
+        t = XM_LATE[stage]
+        body = re.sub(r'(<h1 class="serif" id="xmH1">).*?(</h1>)', lambda m: m[1] + t[0] + m[2], body, count=1)
+        body = re.sub(r'(<p class="lead" id="xmLead">).*?(</p>)', lambda m: m[1] + t[1] + m[2], body, count=1)
+        body = body.replace('Want your model before Christmas?', t[2]).replace('Order by ' + fmt(order_by) + ', or ask first on Discord.', t[3])
+        faq[0] = (faq[0][0], t[4])
     return page('christmas', title, desc, 'Christmas VTuber Commissions', 'Christmas', body, faq, GALLERY["VTuber"][0], 'VTuber', eyebrow='KeikoArts · Christmas')
 
 PAGES = {'custom-vtuber-model': custom_vtuber, 'live2d-rigging': rigging, 'custom-pngtuber-model': pngtuber, 'custom-twitch-emotes': emotes,
