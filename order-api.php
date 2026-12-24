@@ -290,11 +290,14 @@ function coupon_lookup(string $code): array {
   $pct = preg_match('/^(\d+)% off/', $prize, $m) ? (int)$m[1] : 0;
   return ['valid' => true, 'code' => $code, 'prize' => $prize, 'percent' => $pct, 'used' => $used !== ''];
 }
-/* Stamp card (owner, 2 Dec 2026): every fully paid order = 1 stamp, the client's own orders and orders from friends who used the client's friend code (any amount).
+/* Stamp card (owner, 2 Dec 2026): every fully paid order = 1 stamp, the client's own orders and orders from friends who used the client's friend code.
+   Since 24 Dec 2026 (owner: "Pasang minimum 30") an order counts only from $30 before the PayPal fee, so small orders split up cannot fill a card; older orders keep their stamps.
    A card is full at 5 stamps OR when the orders on it reach $1000 together (before the PayPal fee), whichever comes first: that is 1 free art, then a new card starts.
    Keiko gives the free art by hand; prices and PayPal do not change. */
 const STAMPS_PER_CARD = 5;
 const STAMP_CARD_USD  = 1000;
+const STAMP_MIN_USD   = 30;           // order value before the PayPal fee needed for a stamp (orders from STAMP_RULES_FROM on)
+const STAMP_RULES_FROM = 1798045200;  // 24 Dec 2026 00:00 WIB: anti-cheat rules apply to orders from this moment
 /* client's first name for codes: "Jessica Ritchie" → JESSICA (letters/digits only, 2–12); '' when unusable */
 function name_slug(string $name): string {
   $w = preg_split('/\s+/', trim(no_links($name)))[0] ?? '';
@@ -347,7 +350,10 @@ function stamp_card(string $email): array {
   foreach ($st->fetchAll() as $r) {
     $total = (float)$r['total'];
     if (!($r['status'] === 'done' || ($total > 0 && (float)$r['paid'] + 0.01 >= $total))) continue;   // only fully paid (or finished) orders count
-    if (($r['kind'] ?? '') === 'custom' && !(int)$r['approved'] && $r['status'] !== 'done' && (int)$r['created'] >= 1798045200) continue;   // anti-cheat (24 Dec 2026): a Custom Inquiry counts once Keiko agreed its price
+    if ((int)$r['created'] >= STAMP_RULES_FROM) {   // anti-cheat (24 Dec 2026)
+      if (($r['kind'] ?? '') === 'custom' && !(int)$r['approved'] && $r['status'] !== 'done') continue;   // a Custom Inquiry counts once Keiko agreed its price
+      if (round($total - (float)$r['tax'], 2) + 0.001 < STAMP_MIN_USD) continue;   // small orders give no stamp
+    }
     $friend = strtolower(trim((string)$r['email'])) !== $e;
     $out[$friend ? 'friends' : 'own']++;
     $n++; $amt += max(0, round($total - (float)$r['tax'], 2));
@@ -401,7 +407,7 @@ function stamp_html(string $email, string $site): string {
   $dots = ''; for ($i = 0; $i < STAMPS_PER_CARD; $i++) $dots .= '<i class="' . ($i < $c['stamps'] ? 'on' : '') . '">' . ($i < $c['stamps'] ? '♡' : '') . '</i>';
   $share = $site . '?friend=' . $c['code'];
   return '<style>.stc{margin:22px 0 6px;border:1.5px dashed #f2628f;border-radius:14px;padding:16px;background:#fffafc}.stc h2{margin:0 0 4px;font-size:18px;color:#f2628f}.stc .dots{display:flex;gap:8px;margin:12px 0}.stc i{width:38px;height:38px;border-radius:50%;border:2px solid #fbd3e0;display:grid;place-items:center;font-style:normal;color:#fff;font-size:18px}.stc i.on{background:#f2628f;border-color:#f2628f}.stc code{background:#fff0f5;padding:3px 8px;border-radius:6px;font-weight:bold;color:#c93a6a}.stc .gift{background:#e8f7ee;color:#1d7a43;border-radius:8px;padding:8px 12px;font-weight:bold}</style>'
-    . '<div class="stc"><h2>Your stamp card</h2><p class="muted" style="margin:0">Every paid order is 1 stamp, yours or a friend\'s who uses your code. 5 stamps, or $' . number_format(STAMP_CARD_USD) . ' in orders together, = 1 free art.</p>'
+    . '<div class="stc"><h2>Your stamp card</h2><p class="muted" style="margin:0">Every paid order of $' . STAMP_MIN_USD . '+ is 1 stamp, yours or a friend\'s who uses your code. 5 stamps, or $' . number_format(STAMP_CARD_USD) . ' in orders together, = 1 free art.</p>'
     . '<div class="dots">' . $dots . '</div>'
     . '<p style="margin:0 0 8px">' . $c['stamps'] . ' of ' . STAMPS_PER_CARD . ' stamps · ' . money2($c['amount']) . ' of ' . money2(STAMP_CARD_USD) . '</p>'
     . ($c['left'] > 0 ? '<p class="gift">You have ' . $c['left'] . ' free art' . ($c['left'] > 1 ? 's' : '') . ' waiting! Reply to my email or message me on Discord to claim.</p>' : '')
@@ -1437,8 +1443,8 @@ if (($_GET['a'] ?? '') === 'submit') {
     $body .= '<p style="background:#f6f0fb;border-radius:8px;padding:10px 14px"><b>Make sure my emails reach you:</b> I send your sketch previews and final files by email. Please reply "got it" to this email or add this address to your contacts. If this email landed in Spam or Promotions, tap "Not spam".</p>';
     $txt .= "Make sure my emails reach you: I send your sketch previews and final files by email. Please reply \"got it\" to this email or add this address to your contacts. If this email landed in Spam or Promotions, mark it \"Not spam\".\n\n";
     if ($myCode !== '') {
-      $body .= '<p style="background:#fff0f5;border-radius:8px;padding:10px 14px"><b>Your stamp card ♡</b> Every paid order is 1 stamp, yours or a friend\'s. 5 stamps, or $' . number_format(STAMP_CARD_USD) . ' in orders together, = 1 free art. Your friend code: <b>' . h($myCode) . '</b> · share link: ' . h($SITE . '?friend=' . $myCode) . '</p>';
-      $txt .= "Your stamp card: every paid order is 1 stamp, yours or a friend's. 5 stamps, or $" . number_format(STAMP_CARD_USD) . " in orders together, = 1 free art.\nYour friend code: $myCode\nShare link: {$SITE}?friend=$myCode\n\n";
+      $body .= '<p style="background:#fff0f5;border-radius:8px;padding:10px 14px"><b>Your stamp card ♡</b> Every paid order of $' . STAMP_MIN_USD . '+ is 1 stamp, yours or a friend\'s. 5 stamps, or $' . number_format(STAMP_CARD_USD) . ' in orders together, = 1 free art. Your friend code: <b>' . h($myCode) . '</b> · share link: ' . h($SITE . '?friend=' . $myCode) . '</p>';
+      $txt .= "Your stamp card: every paid order of $" . STAMP_MIN_USD . "+ is 1 stamp, yours or a friend's. 5 stamps, or $" . number_format(STAMP_CARD_USD) . " in orders together, = 1 free art.\nYour friend code: $myCode\nShare link: {$SITE}?friend=$myCode\n\n";
     }
     $body .= '<p>' . ($payUrl !== '' ? 'Your slot is secured as soon as the payment comes in, and I start working.' : 'Once we agree on the price, you get your invoice with a one-click PayPal link (card or PayPal balance).') . '</p><p>Want to chat on Discord? <a href="' . DISCORD_USER . '">Join my server</a> and send your order ID <b>' . h($id) . '</b>.</p><p>— Keiko, KeikoArts</p>';
     $txt .= ($payUrl !== '' ? "Your slot is secured as soon as the payment comes in, and I start working." : "Once we agree on the price, you get your invoice with a one-click PayPal link (card or PayPal balance).") . "\nWant to chat on Discord? Join my server and send your order ID $id:\n" . DISCORD_USER . "\n\n— Keiko, KeikoArts";
