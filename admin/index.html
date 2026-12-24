@@ -282,7 +282,16 @@ select{padding:5px 9px;border-radius:8px;font-size:12px}
 .placeholder{font-size:13px}
 .otools>:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .otools .btn,.vtog button{white-space:nowrap}
-.od{max-width:980px;width:100%}
+.od{width:100%;max-width:none;column-gap:0;grid-template-columns:minmax(0,1fr) minmax(0,980px) minmax(0,1fr)}
+.od>*{grid-column:2}
+.od-a,.od-b{display:grid;gap:14px;align-content:start;min-width:0}
+#othread{container-type:inline-size}
+@container (min-width:1300px){
+  .od{grid-template-columns:minmax(0,1fr) minmax(0,780px) minmax(0,440px) minmax(0,1fr);column-gap:16px}
+  .od>.od-a{grid-column:2;grid-row:1}
+  .od>.od-b{grid-column:3;grid-row:1}
+}
+@media (max-width:820px){.od-a,.od-b{gap:10px}}
 @media (max-width:820px){.top h1{font-size:16px}.top{min-height:0}input,textarea,select,.prog select,.prog textarea{font-size:16px}}
 .dv input[type=file]{width:100%;margin:6px 0}.dv textarea{width:100%;margin:6px 0}.dv-files{display:flex;flex-direction:column;gap:4px}.dv-f{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid #f3dde6;border-radius:8px;padding:4px 4px 4px 10px;font-size:13px;word-break:break-all}
 .shop-files{display:flex;flex-direction:column;gap:6px}.shop-f{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;border:1px solid #f3dde6;border-radius:8px;padding:8px 10px;font-size:13px}.shop-f small.ok{color:#1d7a46}.shop-f small.miss{color:#b4542f}.shop-f input{grid-column:1/-1;width:100%;font-size:13px}
@@ -910,19 +919,20 @@ async function openOrder(id){
     if(+r.approved)btn('Hide from homepage',0,'btn ghost small');else btn('✓ Approve (show on homepage)',1,'btn small');
     btn('Delete',-1,'btn ghost small');rvC.appendChild(row);};
   rvDraw(o.review||null);
+  const odA=el('div','od-a'),odB=el('div','od-b');   // left: payment and actions · right: client, order, reference files
   if(o.kind==='shop'){const sc=el('div','card');sc.appendChild(el('h3',null,'VTuber assets order'));
     sc.appendChild(el('p',null,(o.paid+0.01>=o.total?'Paid ✓ · downloads unlocked':'Waiting for PayPal. If the money arrived another way, set the status to Paid: the download email goes out automatically.')));
     const rb=el('button','btn small','📨 Resend download email');rb.type='button';rb.onclick=async()=>{rb.disabled=true;try{const r=await oapi({action:'shop_resend',id});rb.textContent=r.mailed?'Sent ✓':'Email not sent';}catch(e){if(e.message!=='login')alert(e.message);}rb.disabled=false;};
-    sc.appendChild(rb);body.append(mc,sc,cc,oc);}
+    sc.appendChild(rb);odA.append(mc,sc);odB.append(cc,oc);body.append(odA,odB);}
   else{const dvd=!!(o.delivery&&o.delivery.at),dvn=(o.deliv_files||[]).length;
     const dvF=fold(dvC,dvd?'Delivered ✓':'Deliver order',dvd?fmt(o.delivery.at)+((o.delivery.files||[]).length?' · '+o.delivery.files.length+' file(s)':''):(dvn?dvn+' file(s) ready, not sent yet':'upload the final files or Drive links, then email the client'),!dvd&&dvn>0,!dvd&&dvn>0);
     const sc0=o.stamps||null;stF=fold(stC,'Stamp card',stSub(sc0),sc0&&sc0.left>0,sc0&&sc0.left>0);
     const r0=o.review||null;rvF=fold(rvC,'Review (Verified order)',rvSub(r0),r0&&!+r0.approved,r0&&!+r0.approved);
     const fin=['done','cancelled'].includes(o.status);
-    body.append(mc,fin?fold(pgPC,'Progress (client sees this)',(o.stage||'Not started')+(o.stage_at?' · '+fmt(o.stage_at):''),false):pgPC,dvF,stF,rvF,cc,oc);}
+    odA.append(mc,fin?fold(pgPC,'Progress (client sees this)',(o.stage||'Not started')+(o.stage_at?' · '+fmt(o.stage_at):''),false):pgPC,dvF,stF,rvF);odB.append(cc,oc);body.append(odA,odB);}
   // files
-  if(o.files_removed&&o.files&&o.files.length){const fc=el('div','card');fc.appendChild(el('h3',null,'Reference files'));fc.appendChild(el('p','note-off',`${o.files.length} file(s) were removed automatically 30 days after this order was finished, to save hosting space.`));body.appendChild(fc);}
-  else if(o.files&&o.files.length){const fc=el('div','card');fc.appendChild(el('h3',null,`Reference files (${o.files.length})`));const g=el('div','files');fc.appendChild(g);body.appendChild(fc);
+  if(o.files_removed&&o.files&&o.files.length){const fc=el('div','card');fc.appendChild(el('h3',null,'Reference files'));fc.appendChild(el('p','note-off',`${o.files.length} file(s) were removed automatically 30 days after this order was finished, to save hosting space.`));odB.appendChild(fc);}
+  else if(o.files&&o.files.length){const fc=el('div','card');fc.appendChild(el('h3',null,`Reference files (${o.files.length})`));const g=el('div','files');fc.appendChild(g);odB.appendChild(fc);
     for(const file of o.files){const a=el('a');a.href='#';a.appendChild(el('span',null,'Loading…'));g.appendChild(a);
       try{const blob=await oapi({action:'file',id,name:file.name},true);const u=URL.createObjectURL(blob);blobUrls.push(u);
         a.href=u;a.target='_blank';a.download=file.name;a.innerHTML='';
