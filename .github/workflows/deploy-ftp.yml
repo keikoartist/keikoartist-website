@@ -3,6 +3,7 @@ name: Deploy to Rumahweb (FTP)
 on:
   push:
     branches: [main]
+    paths-ignore: ['.github/**', 'docs/**', 'tools/**', 'README.md', 'CLAUDE.md', '.gitignore', '.gitattributes']   # never uploaded; the next deploy still uploads every change since the last good one
   workflow_dispatch:
 
 jobs:

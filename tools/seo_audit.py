@@ -1,21 +1,23 @@
 """SEO audit for keikoartist.com (run by .github/workflows/seo-audit.yml).
 Probes given URLs and crawls every internal link reachable from the sitemap + homepage.
 Reports status codes, redirects, titles, H1s, canonicals, robots directives, broken links and duplicates."""
-import re, sys, json, urllib.request, urllib.error, urllib.parse, html
+import re, sys, json, time, urllib.request, urllib.error, urllib.parse, html
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'https://keikoartist.com/'
 UA = 'Mozilla/5.0 (compatible; KeikoArts-SEO-audit/1.0; +https://keikoartist.com/)'
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a, **k): return None
 opener = urllib.request.build_opener(NoRedirect)
-def fetch(url, method='GET'):
+def fetch(url, method='GET', tries=2):
     req = urllib.request.Request(url, method=method, headers={'User-Agent': UA})
-    try:
-        r = opener.open(req, timeout=30); body = r.read() if method == 'GET' else b''
-        return r.status, dict(r.headers), body
-    except urllib.error.HTTPError as e:
-        return e.code, dict(e.headers), (e.read() if method == 'GET' else b'')
-    except Exception as e:
-        return 0, {}, str(e).encode()
+    for t in range(tries):
+        try:
+            r = opener.open(req, timeout=30); body = r.read() if method == 'GET' else b''
+            return r.status, dict(r.headers), body
+        except urllib.error.HTTPError as e:
+            return e.code, dict(e.headers), (e.read() if method == 'GET' else b'')
+        except Exception as e:
+            if t + 1 < tries: time.sleep(5); continue   # timeout / dropped connection: try once more
+            return 0, {}, str(e).encode()
 def meta(body):
     t = body.decode('utf-8', 'replace')
     g = lambda p: (re.search(p, t, re.I | re.S) or [None, None])[1]

@@ -43,6 +43,7 @@ The owner writes in Indonesian and wants short, direct answers in Indonesian. Do
 
 - Every push to `main` deploys automatically: GitHub Actions `deploy-ftp.yml` runs `tools/ftp_deploy.py`, which uploads only changed tracked files (state in `.deploy-state.json` on the server) and retries up to 3 times.
 - Not uploaded: `.github/`, `docs/`, `tools/`, `README.md`, `CLAUDE.md`.
+- A push that only changes those files starts no deploy (`paths-ignore` in deploy-ftp.yml, 24 Dec 2026). The state is written only after a successful upload, so after a failed run (24 Dec 2026: the host's FTP timed out for about 25 minutes) the next deploy, or a manual run of deploy-ftp.yml, uploads everything that is still missing.
 - Files that exist only on the server are never touched: `keikoarts-config.php` (admin password, Discord webhook), `.htaccess`, `chat-data/`, old WordPress files.
 
 ## Checks (GitHub Actions, run with `gh workflow run <file>`)
