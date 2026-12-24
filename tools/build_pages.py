@@ -171,7 +171,7 @@ NAV_ICON = {
 }
 FOOT = [('/custom-vtuber-model/', 'Custom VTuber Model'), ('/live2d-rigging/', 'Live2D Rigging'), ('/custom-pngtuber-model/', 'Custom PNGTuber Model'), ('/custom-twitch-emotes/', 'Custom Twitch Emotes'),
         ('/vtuber-debut-package/', 'VTuber Debut Package'), ('/vtuber-stream-overlay/', 'Stream Overlay'), ('/custom-vtuber-logo/', 'VTuber Logo'), ('/custom-vtuber-pfp/', 'Custom PFP'),
-        ('/vtuber-pricing/', 'VTuber Pricing'), ('/vtuber-portfolio/', 'VTuber Portfolio'), ('/vtuber-model-cost/', 'VTuber Model Cost'), ('/how-to-commission-a-vtuber-model/', 'How to Commission'), ('/live2d-vs-pngtuber/', 'Live2D vs PNGTuber'), ('/#faq', 'FAQ'), ('/#tos', 'Terms of Service'), ('/#privacy', 'Privacy')]
+        ('/vtuber-pricing/', 'VTuber Pricing'), ('/vtuber-portfolio/', 'VTuber Portfolio'), ('/vtuber-commission-reviews/', 'Client Reviews'), ('/vtuber-model-cost/', 'VTuber Model Cost'), ('/how-to-commission-a-vtuber-model/', 'How to Commission'), ('/live2d-vs-pngtuber/', 'Live2D vs PNGTuber'), ('/#faq', 'FAQ'), ('/#tos', 'Terms of Service'), ('/#privacy', 'Privacy')]
 
 def og_jpg(name):
     # share preview: 1200x630 JPG (WhatsApp, LinkedIn, iMessage and some Discord clients do not show WebP previews)
@@ -1454,7 +1454,64 @@ def review_block(slug):
                     f'<p class="rvc-by"><b>{e(r["name"])}</b> · {e(r["date"])} · ✓ Verified review</p></figure>' for r in pick)
     avg = e(_RAVG[1]) if _RAVG else ''
     return (f'\n  <section class="sec xpc-sec"><div class="wrap"><h2>Client reviews</h2>'
-            f'<p>★★★★★ {avg} (all services){"" if mine else ", from KeikoArts clients"}. <a href="/#reviews">Read all reviews</a></p><div class="xpc-grid">{cards}</div></div></section>\n')
+            f'<p>★★★★★ {avg} (all services){"" if mine else ", from KeikoArts clients"}. <a href="/vtuber-commission-reviews/">Read all reviews</a></p><div class="xpc-grid">{cards}</div></div></section>\n')
+# All client reviews on one page (owner, 24 Dec 2026, idea from youjiitami.com's review page): the 26 VGen reviews of the
+# homepage #reviews, word for word, with the star split and how many reviews picked each VGen highlight. Facts only from index.html.
+RV_ALL = []
+for _m in re.finditer(r'<figure (?:data-svc="([^"]+)" )?class="rv-card[^"]*">(.*?)</figure>', _rs, re.S):
+    _st = re.search(r'rv-stars[^>]*>([★]+)', _m[2]); _q = re.search(r'<blockquote>(.*?)</blockquote>', _m[2], re.S); _n = re.search(r'<b>(.*?)</b><small>(.*?)</small>', _m[2], re.S)
+    _href = re.search(r'<b><a href="([^"]+)"', _m[2])
+    RV_ALL.append(dict(svc=_m[1] or '', stars=len(_st[1]) if _st else 5, text=html.unescape(re.sub('<[^>]+>', '', _q[1])).strip().strip('“”"') if _q else '',
+                       name=html.unescape(re.sub('<[^>]+>', '', _n[1])) if _n else 'Client', date=html.unescape(_n[2]) if _n else '',
+                       tags=[html.unescape(t) for t in re.findall(r'<li>([^<]+)</li>', _m[2])], href=_href[1] if _href else ''))
+def reviews_page():
+    n = len(RV_ALL); five = sum(1 for r in RV_ALL if r['stars'] == 5); four = sum(1 for r in RV_ALL if r['stars'] == 4)
+    avg = sum(r['stars'] for r in RV_ALL) / n if n else 0
+    split = ', '.join(x for x in [f'{five} five-star' if five else '', f'{four} four-star' if four else '', f'{n - five - four} other' if n - five - four else ''] if x)
+    tc = {}
+    for r in RV_ALL:
+        for t in r['tags']: tc[t] = tc.get(t, 0) + 1
+    tags = sorted(tc.items(), key=lambda x: -x[1])[:10]; top = tags[0][1] if tags else 1
+    bars = ''.join(f'<li><span>{e(t)}</span><i style="--w:{round(c / top * 100)}%"></i><b>{c}</b></li>' for t, c in tags)
+    def _who(r): return (f'<a href="{e(r["href"])}" target="_blank" rel="noopener">{e(r["name"])}</a>' if r['href'] else e(r['name']))
+    cards = ''.join(f'<figure class="xpc rvp"><div class="rvp-st" role="img" aria-label="{r["stars"]} out of 5 stars">{"★" * r["stars"]}{"☆" * (5 - r["stars"])}</div>'
+                    f'<blockquote>“{e(r["text"])}”</blockquote>' + (f'<span class="xpc-svc">{e(r["svc"])}</span>' if r['svc'] else '') +
+                    (('<ul class="rvp-tags">' + ''.join(f'<li>{e(t)}</li>' for t in r['tags']) + '</ul>') if r['tags'] else '') +
+                    f'<p class="rvc-by"><b>{_who(r)}</b> · {e(r["date"])} · ✓ Verified review</p></figure>' for r in RV_ALL)
+    body = f"""  <section class="wrap phero">
+    <div>
+      <p class="eyebrow">Client reviews</p>
+      <h1 class="serif">What Clients Say About KeikoArts</h1>
+      <p class="lead">Real reviews from clients of paid, completed commissions, copied word for word from VGen, where clients review after the final files are delivered.</p>
+      <div class="btns"><a class="btn btn-pink arrow" rel="nofollow" href="/?order">Start your commission</a><a class="btn btn-ghost" href="/vtuber-portfolio/">See the portfolio</a></div>
+    </div>
+    <figure>{img(GALLERY["VTuber"][0], eager=True)}</figure>
+  </section>
+
+  <section class="sec"><div class="wrap">
+    <div class="rvp-score"><b>{avg:.2f}</b><span><i aria-hidden="true">★★★★★</i>{n} client reviews · {split}</span></div>
+    <div class="rvp-stats">
+      <div><b>200+</b><span>commissions completed</span></div>
+      <div><b>3 weeks</b><span>at most for every commission</span></div>
+      <div><b>{n}</b><span>reviews from paid, finished orders</span></div>
+      <div><b>5</b><span>people on the team, art and Live2D rigging in-house</span></div>
+    </div>
+    <h2>What clients mention most</h2>
+    <p>How many of the {n} reviews picked each highlight on VGen.</p>
+    <ul class="rvp-bars">{bars}</ul>
+  </div></section>
+
+  <section class="sec"><div class="wrap">
+    <h2>All {n} reviews</h2>
+    <div class="xpc-grid">{cards}</div>
+  </div></section>
+{cta("Want to be the next happy client?", "Order online: your total is shown before you pay, and every commission is done within 3 weeks.", "", "Start your commission")}"""
+    faq = [('Are these reviews real?', f'Yes. All {n} come from clients of paid, completed commissions and are copied word for word from VGen. New reviews from orders on this website appear on the homepage once Keiko approves them.'),
+           ('Can I leave a review?', 'Yes. When your order is marked done, your order tracking page shows a review form. Keiko checks it, then it appears on the homepage as a verified order review.')]
+    title = 'KeikoArts Client Reviews: VTuber Model and Live2D Commissions'
+    desc = f'{n} real reviews from KeikoArts clients, {avg:.2f} out of 5: VTuber models, Live2D rigging, PNGTubers, pets and logos. Copied word for word from paid, finished commissions.'
+    return page('vtuber-commission-reviews', title, desc, 'Client Reviews', 'Client reviews', body, faq, GALLERY["VTuber"][0], '')
+PAGES['vtuber-commission-reviews'] = reviews_page
 for slug_, fn in PAGES.items():
     os.makedirs(os.path.join(ROOT, slug_), exist_ok=True)
     _out = fn(); _cb = review_block(slug_) + client_block(slug_)
@@ -1514,6 +1571,7 @@ llms = f"""# KeikoArts (keikoartist.com)
 - [Custom Twitch emotes]({SITE}custom-twitch-emotes/)
 {''.join(f'- [{_s[2]}]({SITE}{_s[0]}/)' + chr(10) for _s in SVC_PAGES)}- [Portfolio]({SITE}vtuber-portfolio/)
 - [All prices]({SITE}vtuber-pricing/)
+- [Client reviews]({SITE}vtuber-commission-reviews/)
 - [How much does a VTuber model cost?]({SITE}vtuber-model-cost/)
 - [How to commission a VTuber model]({SITE}how-to-commission-a-vtuber-model/)
 - [Live2D vs PNGTuber]({SITE}live2d-vs-pngtuber/)

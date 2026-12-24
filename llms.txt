@@ -36,6 +36,7 @@ Free VTube Studio items drawn and rigged by hand, for members of the KeikoArts D
 - [Custom VTuber Stream Background](https://keikoartist.com/vtuber-stream-background/)
 - [Portfolio](https://keikoartist.com/vtuber-portfolio/)
 - [All prices](https://keikoartist.com/vtuber-pricing/)
+- [Client reviews](https://keikoartist.com/vtuber-commission-reviews/)
 - [How much does a VTuber model cost?](https://keikoartist.com/vtuber-model-cost/)
 - [How to commission a VTuber model](https://keikoartist.com/how-to-commission-a-vtuber-model/)
 - [Live2D vs PNGTuber](https://keikoartist.com/live2d-vs-pngtuber/)

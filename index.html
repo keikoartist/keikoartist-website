@@ -418,6 +418,12 @@ body:has(.modal.show) .fab-order{display:none}
 /* ===== COMPACT ===== */
 section{padding:44px 0 0}
 .tos-box{padding:0}
+.gtk{padding:18px 22px;margin-bottom:14px}
+.gtk h3{font-size:22px;margin:0 0 10px}
+.gtk ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px 28px}
+.gtk li{position:relative;padding-left:14px;font-size:14px;line-height:1.55;color:var(--ink)}
+.gtk li::before{content:'';position:absolute;left:0;top:.35em;bottom:.35em;width:3px;border-radius:3px;background:linear-gradient(180deg,var(--pink),var(--lav-2,#c9b3e6))}
+@media (max-width:760px){.gtk ul{grid-template-columns:1fr}.gtk{padding:16px 18px}}
 .tos-box summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 22px;flex-wrap:wrap}
 .tos-box summary::-webkit-details-marker{display:none}
 .tos-box summary .serif{font-size:22px}
@@ -1934,7 +1940,7 @@ body.xmas header:not(.kc-head)::after{background:linear-gradient(90deg,#f2628f,#
 <!-- REVIEWS (real client reviews; add new ones by copying a <figure>) -->
 <section id="reviews" class="tint-pink">
   <div class="wrap">
-    <div class="sec-head"><h2 class="serif">Kind words from clients</h2><p class="rv-score" data-sum="129" data-n="26"><span aria-hidden="true">★★★★★</span> <span class="rv-avg">4.96 from 26 client reviews</span> · <b class="rv-count">200+ commissions completed</b></p></div>
+    <div class="sec-head"><h2 class="serif">Kind words from clients</h2><p class="rv-score" data-sum="129" data-n="26"><span aria-hidden="true">★★★★★</span> <span class="rv-avg">4.96 from 26 client reviews</span> · <b class="rv-count">200+ commissions completed</b> · <a class="rv-all" href="/vtuber-commission-reviews/">Read all reviews</a></p></div>
     <div class="rv-grid">
       <figure data-svc="VTuber Pet" class="rv-card">
         <div class="rv-stars" role="img" aria-label="5 out of 5 stars">★★★★★</div>
@@ -2181,6 +2187,16 @@ body.xmas header:not(.kc-head)::after{background:linear-gradient(90deg,#f2628f,#
 <!-- TOS -->
 <section id="tos">
   <div class="wrap">
+    <div class="panel gtk" aria-labelledby="gtkH"><h3 id="gtkH" class="serif">Good to know</h3>
+      <ul>
+        <li>Streaming, monetized videos and socials are always included. Merch rights: +$30.</li>
+        <li>Full refund before work starts.</li>
+        <li>Unlimited small revisions at the sketch stage, then 2 minor ones after coloring.</li>
+        <li>Done within 3 weeks. Rush (+25%) takes about half the time.</li>
+        <li>Pay in full, 50/50, or 3 payments for orders above $150. A 13% PayPal fee is added on every invoice.</li>
+        <li>Drawn by hand, no AI. The art may not be resold, minted as NFTs or used for AI training.</li>
+      </ul>
+    </div>
     <details class="panel tos-box">
       <summary><span class="serif">Terms of Service</span><small>By ordering you agree to these terms. Tap to read.</small></summary>
       <div class="tos">
@@ -2455,7 +2471,7 @@ body.xmas header:not(.kc-head)::after{background:linear-gradient(90deg,#f2628f,#
         <a href="https://discord.gg/FbgWxMPjf" target="_blank" rel="noopener" class="foot-dc">Join Keiko's Discord</a><a href="https://x.com/IamKeikoArt" target="_blank" rel="noopener me" class="foot-soc" aria-label="Keiko on X">X</a><a href="https://www.instagram.com/iamkeikoarts/" target="_blank" rel="noopener me" class="foot-soc" aria-label="Keiko on Instagram">Instagram</a><a href="https://ko-fi.com/keikoarts" target="_blank" rel="noopener me" class="foot-soc" aria-label="Keiko on Ko-fi">Ko-fi</a>
       </div>
     </div>
-    <nav class="foot-links" aria-label="Services"><a href="#process">How it works</a><a href="#faq">FAQ</a><a href="#tos">Terms of Service</a><a href="#privacy">Privacy</a><a href="#reviews">Reviews</a><a href="#shop">VTuber Assets</a><a href="/custom-vtuber-model/">Custom VTuber Model</a><a href="/live2d-rigging/">Live2D Rigging</a><a href="/custom-pngtuber-model/">Custom PNGTuber Model</a><a href="/custom-twitch-emotes/">Twitch Emotes</a><a href="/vtuber-debut-package/">VTuber Debut Package</a><a href="/chibi-vtuber-model/">Chibi VTuber</a><a href="/vtuber-pet/">VTuber Pet</a><a href="/custom-vtuber-pfp/">Custom PFP</a><a href="/vtuber-twitch-banner/">Eye &amp; Mouth Banner</a><a href="/custom-vtuber-logo/">VTuber Logo</a><a href="/vtuber-stream-overlay/">Stream Overlay</a><a href="/vtuber-stream-background/">Stream Background</a><a href="/vtuber-pricing/">VTuber Pricing</a><a href="/vtuber-portfolio/">Portfolio</a><a href="/vtuber-model-cost/">VTuber Model Cost</a><a href="/how-to-commission-a-vtuber-model/">How to Commission</a><a href="/live2d-vs-pngtuber/">Live2D vs PNGTuber</a><a href="/how-to-become-a-vtuber/">How to become a VTuber</a><a href="/vtuber-debut-checklist/">VTuber Debut Checklist</a><a href="/vtube-studio-setup/">VTube Studio Setup</a><a href="/es/" hreflang="es" lang="es">Español</a><a href="/pt/" hreflang="pt" lang="pt">Português</a></nav>
+    <nav class="foot-links" aria-label="Services"><a href="#process">How it works</a><a href="#faq">FAQ</a><a href="#tos">Terms of Service</a><a href="#privacy">Privacy</a><a href="#reviews">Reviews</a><a href="#shop">VTuber Assets</a><a href="/custom-vtuber-model/">Custom VTuber Model</a><a href="/live2d-rigging/">Live2D Rigging</a><a href="/custom-pngtuber-model/">Custom PNGTuber Model</a><a href="/custom-twitch-emotes/">Twitch Emotes</a><a href="/vtuber-debut-package/">VTuber Debut Package</a><a href="/chibi-vtuber-model/">Chibi VTuber</a><a href="/vtuber-pet/">VTuber Pet</a><a href="/custom-vtuber-pfp/">Custom PFP</a><a href="/vtuber-twitch-banner/">Eye &amp; Mouth Banner</a><a href="/custom-vtuber-logo/">VTuber Logo</a><a href="/vtuber-stream-overlay/">Stream Overlay</a><a href="/vtuber-stream-background/">Stream Background</a><a href="/vtuber-pricing/">VTuber Pricing</a><a href="/vtuber-portfolio/">Portfolio</a><a href="/vtuber-commission-reviews/">Client Reviews</a><a href="/vtuber-model-cost/">VTuber Model Cost</a><a href="/how-to-commission-a-vtuber-model/">How to Commission</a><a href="/live2d-vs-pngtuber/">Live2D vs PNGTuber</a><a href="/how-to-become-a-vtuber/">How to become a VTuber</a><a href="/vtuber-debut-checklist/">VTuber Debut Checklist</a><a href="/vtube-studio-setup/">VTube Studio Setup</a><a href="/es/" hreflang="es" lang="es">Español</a><a href="/pt/" hreflang="pt" lang="pt">Português</a></nav>
     <div class="copy">© <span id="yr"></span> KeikoArts · keikoartist.com</div>
   </div>
 </footer>

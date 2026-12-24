@@ -202,3 +202,22 @@ body.xmas header::after{height:2px!important;bottom:-2px!important}
 .xpc a small{display:block;font-size:13px;color:var(--muted)}
 .xpc a svg{flex:none;width:32px;height:32px;padding:8px;border-radius:50%;background:#f4eef8;color:#1a1a1a;box-sizing:border-box}
 .xpc a:hover b{color:var(--pink-text,#c93a6a)}
+/* client reviews page (/vtuber-commission-reviews/) */
+.rvp-score{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.rvp-score>b{font-family:KDigits,Poppins,sans-serif;font-size:52px;line-height:1;color:var(--ink)}
+.rvp-score span{display:flex;flex-direction:column;gap:2px;color:var(--muted);font-size:15px}
+.rvp-score i{font-style:normal;color:#f5a524;font-size:20px;letter-spacing:2px}
+.rvp-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:0 0 34px}
+.rvp-stats div{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px 18px;display:flex;flex-direction:column;gap:4px}
+.rvp-stats b{font-family:KDigits,Poppins,sans-serif;font-size:26px;color:var(--pink-text)}
+.rvp-stats span{font-size:13.5px;color:var(--muted);line-height:1.4}
+.rvp-bars{list-style:none;margin:14px 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px 28px}
+.rvp-bars li{display:grid;grid-template-columns:170px 1fr 34px;align-items:center;gap:10px;font-size:14px;color:var(--ink)}
+.rvp-bars i{display:block;height:8px;border-radius:99px;background:linear-gradient(90deg,var(--pink) var(--w),#fbe3ec var(--w))}
+.rvp-bars b{text-align:right;font-family:KDigits,Poppins,sans-serif;color:var(--muted)}
+.rvp-st{color:#f5a524;letter-spacing:2px;font-size:15px}
+.rvp blockquote{margin:0;color:var(--ink);line-height:1.6}
+.rvp-tags{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.rvp-tags li{font-size:12px;padding:3px 9px;border-radius:999px;background:#fff4f8;border:1px solid var(--line);color:var(--muted)}
+.rvc-by a{color:inherit}
+@media (max-width:860px){.rvp-stats{grid-template-columns:1fr 1fr}.rvp-bars{grid-template-columns:1fr}.rvp-bars li{grid-template-columns:150px 1fr 30px}}
