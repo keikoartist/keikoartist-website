@@ -140,6 +140,7 @@ body.dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .bc-chips .amt{font-size:12.5px;margin-right:2px}
 .chip{font-style:normal;font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:999px;background:#f3eef1;color:#6f5563;white-space:nowrap}
 .chip.ok{background:#e3f5ea;color:#1d7a43}.chip.part{background:#fff1d9;color:#8a5a00}.chip.bad{background:#fde3e7;color:#c22b52}
+.chip.msg{background:#6b3a8f;color:#fff}.item .otag{font-style:normal;font-weight:600;font-size:11px;color:#6b3a8f;background:#f3ecfa;border-radius:999px;padding:1px 7px;margin-left:6px;vertical-align:1px}
 .chip.stg{background:#ece6f7;color:#5b3a8f}.chip.due{background:#eef2fb;color:#3b5a9a}.chip.late{background:#fde3e7;color:#c22b52}.chip.agree{background:#f4ecfb;color:#6b3a8f}
 .bcard .bc-foot{grid-column:auto;font-size:10.5px;color:var(--muted)}
 /* order detail: cards that fold (nothing removed, one tap away) */
@@ -506,7 +507,7 @@ async function loadList(){
   j.conversations.forEach(c=>{
     const un=Number(c.unread_admin)||0;
     const b=el('button','item'+(un?' unread':'')+(cur===c.id?' on':''));b.type='button';
-    b.appendChild(el('b',null,c.name||'Visitor'));b.appendChild(el('time',null,fmt(c.updated)));
+    {const nb=el('b',null,c.name||'Visitor');if(c.order_id)nb.appendChild(el('em','otag','🧾 '+c.order_id));b.appendChild(nb);}b.appendChild(el('time',null,fmt(c.updated)));
     b.appendChild(el('span',null,(c.last_sender==='admin'?'You: ':c.last_sender==='bot'?'Auto: ':'')+(c.last||'')));
     if(un){const d=el('i','dot',String(un));b.appendChild(d);}
     if(selMode){const k=el('span','chk',sel.has(c.id)?'✓':'');b.querySelector('b').prepend(k);if(sel.has(c.id))b.classList.add('sel');}
@@ -558,13 +559,15 @@ async function openThread(id){
     await api({action:'delete',id});back.onclick();};
   const j=await api({action:'thread',id,since:0});
   const c=j.conversation;who.firstChild.textContent=c.name||'Visitor';
-  who.lastChild.textContent='started '+fmt(c.created);
+  who.lastChild.textContent=(c.order_id?'Order '+c.order_id+' · ':'')+'started '+fmt(c.created);
+  if(c.order_id)canned.hidden=true;
   // how to reach this visitor outside the website
   const ct=el('div','th-contact');
   if(c.email){const a=el('a','btn small','✉️ Email '+c.email);a.href='mailto:'+encodeURIComponent(c.email)+'?subject='+encodeURIComponent('Your message to KeikoArts');ct.appendChild(a);}
   if(c.discord){const d=el('button','btn small ghost','💬 Discord: '+c.discord);d.type='button';d.title='Copy the username, then add them as a friend in Discord';
     d.onclick=async()=>{try{await navigator.clipboard.writeText(c.discord);d.textContent='Copied ✓ add them in Discord';}catch(_){prompt('Discord username',c.discord);}};ct.appendChild(d);}
-  ct.appendChild(el('small',null,c.email?(j.mail_ready?'Your replies here are also emailed to them ✓':'Replies are emailed once Gmail is set up in Settings.'):c.discord?'Add them as a friend in Discord, or reply here.':'No email or Discord left yet. They only see your reply if they come back to the website. Ask them for one ↓'));
+  if(c.order_id){const ob=el('button','btn small ghost','🧾 Open order '+c.order_id);ob.type='button';ob.onclick=()=>{cur=null;clearInterval(thTimer);$('#main').classList.remove('reading');setMode('orders');openOrder(c.order_id);};ct.prepend(ob);}
+  ct.appendChild(el('small',null,c.order_id&&c.email?(j.mail_ready?'Order chat: the client reads it on their order page, and your replies are also emailed to them ✓':'Order chat: the client reads it on their order page. Replies are emailed once Gmail is set up in Settings.'):c.email?(j.mail_ready?'Your replies here are also emailed to them ✓':'Replies are emailed once Gmail is set up in Settings.'):c.discord?'Add them as a friend in Discord, or reply here.':'No email or Discord left yet. They only see your reply if they come back to the website. Ask them for one ↓'));
   head.after(ct);
   closeB.textContent=c.status==='open'?'Close chat':'Reopen';
   closeB.onclick=async()=>{await api({action:c.status==='open'?'close':'reopen',id});back.onclick();};
@@ -628,6 +631,7 @@ function boardCard(o){
   m.appendChild(el('b','bc-svc',o.kind==='custom'?'Custom order':[o.service,o.package].filter(x=>x&&x!=='-').join(' · ')));
   const who=el('span','bc-who');who.appendChild(el('i',null,(nm[0]||'?').toUpperCase()));who.appendChild(el('em',null,nm));m.appendChild(who);
   const ch=el('span','bc-chips');ch.appendChild(el('b','amt',usd(o.total)));
+  if(o.chat_new)ch.appendChild(el('i','chip msg',`💬 ${o.chat_new} new`));
   const full=o.paid>0&&o.paid>=o.total-0.004;
   if(underpaid(o))ch.appendChild(el('i','chip bad','⚠️ paid less than asked'));
   else if(full)ch.appendChild(el('i','chip ok','Paid ✓'));
@@ -852,8 +856,11 @@ async function openOrder(id){
   const pgDL=el('label','prog-chk');const pgDC=el('input');pgDC.type='checkbox';pgDL.append(pgDC,document.createTextNode(' Mark order Done'));pgDL.hidden=pgSS.value!=='Final files';pgSS.onchange=()=>{pgDL.hidden=pgSS.value!=='Final files';};
   const pgSV=el('button','btn small','Save progress');pgSV.type='button';
   const pgMSG=el('small','prog-msg',o.stage_at?'Last update '+fmt(o.stage_at):'');
-  pgSV.onclick=async()=>{pgSV.disabled=true;try{const r=await oapi({action:'stage',id,stage:pgSS.value,note:pgNT.value,notify:pgNC.checked,done:pgDC.checked});pgMSG.textContent='Saved ✓'+(pgNC.checked?(r.mailed?' · emailed':' · email not sent'):'');loadOrders();}catch(e){if(e.message!=='login')alert(e.message);}pgSV.disabled=false;};
+  pgSV.onclick=async()=>{pgSV.disabled=true;try{const r=await oapi({action:'stage',id,stage:pgSS.value,note:pgNT.value,notify:pgNC.checked,done:pgDC.checked});pgMSG.textContent='Saved ✓'+(r.chat?' · posted in the chat':'')+(pgNC.checked?(r.mailed?' · emailed':' · email not sent'):'');loadOrders();}catch(e){if(e.message!=='login')alert(e.message);}pgSV.disabled=false;};
   const pgTL=el('div','paylinks');
+  {const un=o.chat?Number(o.chat.unread)||0:0;const pgCH=el('button','btn small'+(un?'':' ghost'),un?`💬 Chat with client · ${un} new`:'💬 Chat with client');pgCH.type='button';
+    pgCH.title='The order chat: the client reads and answers it on their order page. Progress updates are posted there too.';
+    pgCH.onclick=async()=>{pgCH.disabled=true;try{const j=await oapi({action:'chat_open',id});setMode('chat');openThread(j.conv);}catch(e){if(e.message!=='login')alert(e.message);}pgCH.disabled=false;};pgTL.appendChild(pgCH);}
   if(o.track_url){const pgCP=el('button','btn ghost small','🔗 Copy tracking link');pgCP.type='button';pgCP.onclick=async()=>{try{await navigator.clipboard.writeText(o.track_url);pgCP.textContent='Copied ✓';}catch(_){prompt('Tracking link',o.track_url);}};
     const pgOP=el('a','btn ghost small','Open client view');pgOP.href=o.track_url;pgOP.target='_blank';pgOP.rel='noopener';pgTL.append(pgCP,pgOP);}
   const pgRow=el('div','prog-row');pgRow.append(pgSS,pgSV);const pgRow2=el('div','prog-row');pgRow2.append(pgNL,pgDL,pgMSG);
@@ -929,7 +936,7 @@ async function openOrder(id){
     const sc0=o.stamps||null;stF=fold(stC,'Stamp card',stSub(sc0),sc0&&sc0.left>0,sc0&&sc0.left>0);
     const r0=o.review||null;rvF=fold(rvC,'Review (Verified order)',rvSub(r0),r0&&!+r0.approved,r0&&!+r0.approved);
     const fin=['done','cancelled'].includes(o.status);
-    odA.append(mc,fin?fold(pgPC,'Progress (client sees this)',(o.stage||'Not started')+(o.stage_at?' · '+fmt(o.stage_at):''),false):pgPC,dvF,stF,rvF);odB.append(cc,oc);body.append(odA,odB);}
+    odA.append(mc,fin?fold(pgPC,'Progress (client sees this)',(o.chat&&o.chat.unread?`💬 ${o.chat.unread} new message${o.chat.unread>1?'s':''} · `:'')+(o.stage||'Not started')+(o.stage_at?' · '+fmt(o.stage_at):''),!!(o.chat&&o.chat.unread),!!(o.chat&&o.chat.unread)):pgPC,dvF,stF,rvF);odB.append(cc,oc);body.append(odA,odB);}
   // files
   if(o.files_removed&&o.files&&o.files.length){const fc=el('div','card');fc.appendChild(el('h3',null,'Reference files'));fc.appendChild(el('p','note-off',`${o.files.length} file(s) were removed automatically 30 days after this order was finished, to save hosting space.`));odB.appendChild(fc);}
   else if(o.files&&o.files.length){const fc=el('div','card');fc.appendChild(el('h3',null,`Reference files (${o.files.length})`));const g=el('div','files');fc.appendChild(g);odB.appendChild(fc);

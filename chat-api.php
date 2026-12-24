@@ -61,6 +61,9 @@ function db(): PDO {
   if (!in_array('notify', $cols, true)) $pdo->exec('ALTER TABLE conversations ADD COLUMN notify INTEGER NOT NULL DEFAULT 1');
   if (!in_array('remind_at', $cols, true)) $pdo->exec('ALTER TABLE conversations ADD COLUMN remind_at INTEGER NOT NULL DEFAULT 0');
   if (!in_array('remind_n', $cols, true)) $pdo->exec('ALTER TABLE conversations ADD COLUMN remind_n INTEGER NOT NULL DEFAULT 0');
+  if (!in_array('order_id', $cols, true)) $pdo->exec("ALTER TABLE conversations ADD COLUMN order_id TEXT NOT NULL DEFAULT ''");   // order chats (24 Dec 2026): made by order-api.php, the client answers on the order page
+  if (!in_array('link', $cols, true)) $pdo->exec("ALTER TABLE conversations ADD COLUMN link TEXT NOT NULL DEFAULT ''");
+  $pdo->exec('CREATE INDEX IF NOT EXISTS idx_conv_order ON conversations(order_id)');
   return $pdo;
 }
 
@@ -397,7 +400,7 @@ switch ($action) {
   case 'list': {
     require_admin($cfg);
     $status = ($in['status'] ?? 'open') === 'closed' ? 'closed' : 'open';
-    $st = db()->prepare('SELECT c.id, c.name, c.email, c.page, c.status, c.created, c.updated, c.unread_admin,
+    $st = db()->prepare('SELECT c.id, c.name, c.email, c.page, c.status, c.created, c.updated, c.unread_admin, c.order_id,
         (SELECT body FROM messages m WHERE m.conv_id = c.id ORDER BY m.id DESC LIMIT 1) AS last,
         (SELECT sender FROM messages m WHERE m.conv_id = c.id ORDER BY m.id DESC LIMIT 1) AS last_sender
       FROM conversations c WHERE c.status = ? ORDER BY c.updated DESC LIMIT 200');
@@ -410,7 +413,7 @@ switch ($action) {
     require_admin($cfg);
     $id = (string)($in['id'] ?? ''); if (!preg_match('/^[a-f0-9]{24}$/', $id)) fail(400, 'bad id');
     db()->prepare('UPDATE conversations SET unread_admin = 0, remind_n = 0 WHERE id = ?')->execute([$id]);
-    $st = db()->prepare('SELECT id, name, email, discord, page, status, created FROM conversations WHERE id = ?'); $st->execute([$id]);
+    $st = db()->prepare('SELECT id, name, email, discord, page, status, created, order_id FROM conversations WHERE id = ?'); $st->execute([$id]);
     $c = $st->fetch(); if (!$c) fail(404, 'not found');
     $ks = ka_settings();
     out(200, ['conversation' => $c, 'messages' => msgs($id, (int)($in['since'] ?? 0)), 'mail_ready' => !empty($ks['gmail_user']) && !empty($ks['gmail_pass'])]);
@@ -424,8 +427,16 @@ switch ($action) {
     $db->prepare('INSERT INTO messages(conv_id, sender, agent, body, created) VALUES(?,?,?,?,?)')->execute([$id, 'admin', $agent, $text, $now]);
     $db->prepare('UPDATE conversations SET updated = ?, unread_visitor = unread_visitor + 1, unread_admin = 0, remind_n = 0 WHERE id = ?')->execute([$now, $id]);
     $emailed = false;
-    $st = $db->prepare('SELECT name, email FROM conversations WHERE id = ?'); $st->execute([$id]); $cv = $st->fetch();
-    if ($cv && ($cv['email'] ?? '') !== '' && empty($in['no_email'])) {
+    $st = $db->prepare('SELECT name, email, order_id, link FROM conversations WHERE id = ?'); $st->execute([$id]); $cv = $st->fetch();
+    $ordLink = $cv ? (string)($cv['link'] ?? '') : '';
+    if ($cv && ($cv['email'] ?? '') !== '' && empty($in['no_email']) && ($cv['order_id'] ?? '') !== '' && preg_match('#^https?://[a-z0-9.:-]+/order-api\.php\?a=track&id=[A-Za-z0-9%-]+&k=[a-f0-9]{16}\#chat$#', $ordLink)) {   // order chat: the answer waits on the client's order page
+      $nm = ka_safe_name((string)($cv['name'] ?? '')) ?: 'there'; $oid = (string)$cv['order_id'];
+      $emailed = chat_mail((string)$cv['email'], "$agent replied about your order $oid · KeikoArts",
+        "Hi $nm,\n\n$agent wrote about your order $oid:\n\n$text\n\nAnswer on your order page: $ordLink\n(or just reply to this email)\n\nKeikoArts",
+        '<div style="font-family:Arial,sans-serif;color:#7a2846;font-size:14px;line-height:1.55"><p>Hi ' . htmlspecialchars($nm) . ',</p><p>' . htmlspecialchars($agent) . ' wrote about your order <b>' . htmlspecialchars($oid) . '</b>:</p>'
+        . '<blockquote style="margin:12px 0;padding:10px 14px;background:#fff0f5;border-left:3px solid #f2628f;border-radius:6px">' . nl2br(htmlspecialchars($text)) . '</blockquote>'
+        . '<p><a href="' . htmlspecialchars($ordLink) . '">Answer on your order page</a> (or just reply to this email).</p><p>KeikoArts</p></div>');
+    } elseif ($cv && ($cv['email'] ?? '') !== '' && empty($in['no_email'])) {
       $nm = ka_safe_name((string)($cv['name'] ?? '')) ?: 'there'; if (preg_match('/^Visitor [0-9A-F]{4}$/', $nm)) $nm = 'there';
       $link = 'https://keikoartist.com/#chat';
       $emailed = chat_mail((string)$cv['email'], "$agent from KeikoArts replied to your message",

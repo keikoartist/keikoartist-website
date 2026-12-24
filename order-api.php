@@ -414,6 +414,65 @@ function stamp_html(string $email, string $site): string {
     . '<p style="margin:10px 0 4px">Your friend code: <code>' . h($c['code']) . '</code></p><p style="margin:0;font-size:13px;word-break:break-all">Share this link: <a class="back" href="' . h($share) . '">' . h($share) . '</a></p></div>';
 }
 function track_link(array $o, string $site): string { return preg_match('/^[a-f0-9]{16}$/', (string)($o['view_key'] ?? '')) ? $site . 'order-api.php?a=track&id=' . rawurlencode((string)$o['id']) . '&k=' . $o['view_key'] : ''; }
+/* order chat (owner, 24 Dec 2026: send progress "lewat chat", a button to chat with the client): one chat per order, kept with
+   the website chats (chat.sqlite, admin -> Chats); the client reads and answers it on the order page (tracking link) */
+function chat_db(): PDO {
+  static $c = null; if ($c) return $c;
+  $c = new PDO('sqlite:' . data_dir() . '/chat.sqlite', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+  $c->exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=4000; PRAGMA foreign_keys=ON;');
+  $c->exec('CREATE TABLE IF NOT EXISTS conversations(
+      id TEXT PRIMARY KEY, token_hash TEXT NOT NULL, name TEXT, email TEXT, page TEXT,
+      status TEXT NOT NULL DEFAULT \'open\', created INTEGER, updated INTEGER,
+      unread_admin INTEGER NOT NULL DEFAULT 0, unread_visitor INTEGER NOT NULL DEFAULT 0, last_ping INTEGER NOT NULL DEFAULT 0)');
+  $c->exec('CREATE TABLE IF NOT EXISTS messages(
+      id INTEGER PRIMARY KEY AUTOINCREMENT, conv_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+      sender TEXT NOT NULL, agent TEXT, body TEXT NOT NULL, created INTEGER NOT NULL)');
+  $c->exec('CREATE INDEX IF NOT EXISTS idx_msg_conv ON messages(conv_id, id)');
+  $cols = array_column($c->query('PRAGMA table_info(conversations)')->fetchAll(), 'name');
+  foreach (['discord' => 'TEXT', 'order_id' => "TEXT NOT NULL DEFAULT ''", 'link' => "TEXT NOT NULL DEFAULT ''"] as $k => $t) if (!in_array($k, $cols, true)) $c->exec("ALTER TABLE conversations ADD COLUMN $k $t");
+  $c->exec('CREATE INDEX IF NOT EXISTS idx_conv_order ON conversations(order_id)');
+  return $c;
+}
+function order_chat(array $o, bool $create): ?array {   // the chat of this order; null when there is none yet and $create is false
+  global $SITE;
+  $st = chat_db()->prepare('SELECT * FROM conversations WHERE order_id = ? ORDER BY created LIMIT 1'); $st->execute([(string)$o['id']]);
+  $r = $st->fetch(); if ($r || !$create) return $r ?: null;
+  $id = bin2hex(random_bytes(12)); $now = time();   // no visitor token: the client opens this chat only through the order page
+  chat_db()->prepare('INSERT INTO conversations(id, token_hash, name, email, discord, page, created, updated, order_id, link) VALUES(?,?,?,?,?,?,?,?,?,?)')
+    ->execute([$id, hash('sha256', random_bytes(32)), mb_substr(trim((string)$o['name']), 0, 60) ?: 'Client', (string)$o['email'], dc_user_of($o), 'Order ' . $o['id'], $now, $now, (string)$o['id'], track_link($o, $SITE) . '#chat']);
+  $st->execute([(string)$o['id']]); return $st->fetch() ?: null;
+}
+function order_chat_post(string $conv, string $sender, string $body, string $agent = ''): void {
+  $now = time(); $c = chat_db();
+  $c->prepare('INSERT INTO messages(conv_id, sender, agent, body, created) VALUES(?,?,?,?,?)')->execute([$conv, $sender, $agent !== '' ? $agent : null, $body, $now]);
+  $c->prepare($sender === 'visitor' ? "UPDATE conversations SET updated = ?, unread_admin = unread_admin + 1, status = 'open' WHERE id = ?"
+                                    : 'UPDATE conversations SET updated = ?, unread_visitor = unread_visitor + 1 WHERE id = ?')->execute([$now, $conv]);
+}
+function order_chat_html(array $o, string $flash): string {   // the "Messages" box on the client's order page
+  $cv = null; try { $cv = order_chat($o, false); } catch (Throwable $e) {}
+  $rows = [];
+  if ($cv) { $st = chat_db()->prepare("SELECT sender, agent, body, created FROM messages WHERE conv_id = ? AND sender IN ('admin','visitor') ORDER BY id DESC LIMIT 100"); $st->execute([$cv['id']]); $rows = array_reverse($st->fetchAll()); }
+  $li = '';
+  foreach ($rows as $m) {
+    $mine = $m['sender'] === 'visitor';
+    $txt = nl2br(h((string)$m['body']), false);
+    if (!$mine) $txt = preg_replace('~https?://[^\s<]+~', '<a href="$0" target="_blank" rel="noopener nofollow">$0</a>', $txt);   // links only in Keiko's own messages
+    $li .= '<li class="' . ($mine ? 'c' : 'k') . '"><span>' . ($mine ? 'You' : h((string)($m['agent'] ?: 'Keiko'))) . ' · <time data-t="' . (int)$m['created'] . '">' . date('M j', (int)$m['created']) . '</time></span><p>' . $txt . '</p></li>';
+  }
+  $note = ['sent' => 'Sent ✓ Keiko gets a notification and answers here. You get an email when she does.', 'empty' => '!Please write a message first.', 'wait' => '!Too many messages in a short time. Please wait a little, or message me on Discord.'][$flash] ?? '';
+  return '<style>.chat{border:1px solid #fbd3e0;border-radius:14px;padding:14px 16px;margin:16px 0;background:#fffafc}.chat h2{margin:0 0 6px;font-size:18px;color:#c93a6a}'
+    . '.cml{list-style:none;margin:10px 0;padding:0;display:flex;flex-direction:column;gap:8px;max-height:420px;overflow:auto}.cml li{max-width:88%;padding:8px 12px;border-radius:12px;background:#fff0f5}'
+    . '.cml li.c{align-self:flex-end;background:#f3ecfa}.cml span{display:block;font-size:12px;color:#a8607a;margin-bottom:2px}.cml p{margin:0;white-space:normal;overflow-wrap:anywhere}.cml a{color:#c93a6a}'
+    . '.chat textarea{width:100%;box-sizing:border-box;border:1px solid #f3c2d3;border-radius:10px;padding:10px;font:inherit;font-size:16px;min-height:80px;resize:vertical}'
+    . '.chat button{margin-top:8px;background:#c93a6a;color:#fff;border:0;border-radius:999px;padding:10px 22px;font-weight:bold;font-size:15px;cursor:pointer}.chat .ok{color:#2f8a4e;font-weight:bold}.chat .bad{color:#c0392b;font-weight:bold}</style>'
+    . '<div class="chat" id="chat"><h2>Messages</h2>'
+    . ($li !== '' ? '<ul class="cml">' . $li . '</ul>' : '<p class="muted">Questions about your order? Write to Keiko here. You get an email when she replies.</p>')
+    . ($note !== '' ? '<p class="' . ($note[0] === '!' ? 'bad' : 'ok') . '">' . h(ltrim($note, '!')) . '</p>' : '')
+    . '<form method="post" action="order-api.php?a=omsg"><input type="hidden" name="id" value="' . h((string)$o['id']) . '"><input type="hidden" name="k" value="' . h((string)$o['view_key']) . '">'
+    . '<label for="cmT" class="muted" style="display:block;margin-bottom:4px">Your message</label><textarea id="cmT" name="text" maxlength="2000" required placeholder="Write to Keiko…"></textarea><button type="submit">Send</button></form></div>'
+    . '<script>document.querySelectorAll(".cml time[data-t]").forEach(function(t){try{t.textContent=new Date(t.getAttribute("data-t")*1000).toLocaleString([],{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"})}catch(e){}});'
+    . 'var L=document.querySelector(".cml");if(L)L.scrollTop=L.scrollHeight;</script>';
+}
 function pay_link(array $o, string $site, $total = null): string {
   $l = pdf_link($o, $site, $total);
   return $l === '' ? '' : str_replace('a=pdf', 'a=pay', $l);
@@ -1140,6 +1199,32 @@ if (($_GET['a'] ?? '') === 'review' && $_SERVER['REQUEST_METHOD'] === 'POST') {
   if ($hook = discord_hook($cfg)) discord_post($hook, ['content' => ($old ? '✏️ Review updated' : '⭐ New review') . " for {$o['id']} (" . str_repeat('★', $stars) . "): " . mb_substr($text, 0, 300) . "\nApprove it in admin → Orders → {$o['id']} → Review."]);
   header('Location: ' . $back . '&rv=sent#rv'); exit;
 }
+if (($_GET['a'] ?? '') === 'omsg' && $_SERVER['REQUEST_METHOD'] === 'POST') {   // the client writes in the order chat (form on the order page, checked with the order key like the review form)
+  $id = (string)($_POST['id'] ?? ''); $k = (string)($_POST['k'] ?? '');
+  $nf = function () { http_response_code(404); page('Order not found', '<h1>Order not found</h1><p>Please use the link in your email.</p>', true); };
+  if (!preg_match(ORDER_ID_RE, $id) || !preg_match('/^[a-f0-9]{16}$/', $k)) $nf();
+  $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch();
+  if (!$o || !hash_equals((string)$o['view_key'], $k)) $nf();
+  $back = 'order-api.php?a=track&id=' . rawurlencode($id) . '&k=' . $k;
+  if ($o['status'] === 'cancelled' || ($o['kind'] ?? '') === 'shop') { header('Location: ' . $back); exit; }
+  $text = clean((string)($_POST['text'] ?? ''), 2000);
+  if ($text === '') { header('Location: ' . $back . '&cm=empty#chat'); exit; }
+  $now = time(); $dbo = db(); $dbo->prepare('DELETE FROM hits WHERE t < ?')->execute([$now - 86400]);
+  $cnt = function (string $key, int $win) use ($dbo, $now) { $s2 = $dbo->prepare('SELECT COUNT(*) FROM hits WHERE k = ? AND t > ?'); $s2->execute([hash('sha256', $key), $now - $win]); return (int)$s2->fetchColumn(); };
+  if ($cnt('omsg:' . client_ip(), 3600) >= 30 || $cnt('omsgo:' . $id, 86400) >= 60) { header('Location: ' . $back . '&cm=wait#chat'); exit; }
+  foreach (['omsg:' . client_ip(), 'omsgo:' . $id] as $hk) $dbo->prepare('INSERT INTO hits(k,t) VALUES(?,?)')->execute([hash('sha256', $hk), $now]);
+  $cv = order_chat($o, true);
+  order_chat_post((string)$cv['id'], 'visitor', $text);
+  if ($now - (int)$cv['last_ping'] >= 120 && ($hook = discord_hook($cfg))) {   // at most one Discord ping per order chat every 2 minutes; reminders follow while it stays unread
+    chat_db()->prepare('UPDATE conversations SET last_ping = ? WHERE id = ?')->execute([$now, $cv['id']]);
+    $safe = function ($x) { return str_replace(['@everyone', '@here'], ["@\u{200B}everyone", "@\u{200B}here"], (string)$x); };
+    discord_post($hook, ['username' => 'KeikoArts Chat', 'allowed_mentions' => ['parse' => []], 'embeds' => [[
+      'title' => '💬 Message about order ' . $id . ' from ' . $safe(mb_substr((string)$o['name'], 0, 60) ?: 'Client'),
+      'description' => $safe(mb_substr($text, 0, 500)), 'color' => 0xF2628F,
+      'footer' => ['text' => 'Reply at keikoartist.com/admin → Chats (or the order → Chat with client)']]]]);
+  }
+  header('Location: ' . $back . '&cm=sent#chat'); exit;
+}
 if (($_GET['a'] ?? '') === 'reviews') {   // approved verified reviews for the homepage (no emails, no order IDs)
   header('Cache-Control: public, max-age=300');
   $rows = db()->query('SELECT name, stars, text, service, created FROM reviews WHERE approved = 1 ORDER BY created DESC LIMIT 60')->fetchAll();
@@ -1199,7 +1284,7 @@ if (($_GET['a'] ?? '') === 'track') {
         return '<div class="dlbox"><h2>Your files ♡</h2><ul>' . $li . '</ul>'
           . ($dvFiles ? '<p class="muted">Please save them to your device: these downloads work until ' . h(date('M j, Y', (int)$dv['at'] + DELIV_DAYS * 86400)) . '.</p>' : '') . '</div>';
       })()
-    . $pay . '<div id="rv"></div>' . review_form($o, ['sent' => 'Thank you! Keiko will approve your review soon.', 'short' => '!Please write at least 20 characters.', 'done' => 'Your review is already published. Thank you!'][(string)($_GET['rv'] ?? '')] ?? '') . (function () use ($o, $SITE) { try { stamp_code((string)$o['email']); return stamp_html((string)$o['email'], $SITE); } catch (Throwable $e) { return ''; } })(), true);
+    . $pay . order_chat_html($o, (string)($_GET['cm'] ?? '')) . '<div id="rv"></div>' . review_form($o, ['sent' => 'Thank you! Keiko will approve your review soon.', 'short' => '!Please write at least 20 characters.', 'done' => 'Your review is already published. Thank you!'][(string)($_GET['rv'] ?? '')] ?? '') . (function () use ($o, $SITE) { try { stamp_code((string)$o['email']); return stamp_html((string)$o['email'], $SITE); } catch (Throwable $e) { return ''; } })(), true);
 }
 
 /* =================== public: new order =================== */
@@ -1534,8 +1619,9 @@ switch ($action) {
     if ($s === 'open') { $st = db()->prepare("$sql WHERE status IN ('new','paid','in_progress') ORDER BY created DESC LIMIT 300"); $st->execute(); }
     elseif (in_array($s, STATUSES, true)) { $st = db()->prepare("$sql WHERE status = ? ORDER BY created DESC LIMIT 300"); $st->execute([$s]); }
     else { $st = db()->prepare("$sql ORDER BY created DESC LIMIT 300"); $st->execute(); }
-    $rows = array_map(function ($r) {
-      $r['total'] = (float)$r['total']; $r['due'] = (float)$r['due']; $r['paid'] = (float)$r['paid']; $r['created'] = (int)$r['created'];
+    $cnew = []; try { foreach (chat_db()->query("SELECT order_id, unread_admin FROM conversations WHERE order_id <> '' AND unread_admin > 0")->fetchAll() as $x) $cnew[(string)$x['order_id']] = (int)$x['unread_admin']; } catch (Throwable $e) {}
+    $rows = array_map(function ($r) use ($cnew) {
+      $r['total'] = (float)$r['total']; $r['due'] = (float)$r['due']; $r['paid'] = (float)$r['paid']; $r['created'] = (int)$r['created']; $r['chat_new'] = $cnew[(string)$r['id']] ?? 0;
       $fl = json_decode((string)$r['files'], true) ?: []; $r['files'] = count($fl);
       // board cards (like VGen): a picture when the client sent an image, the client's deadline and rush
       $r['img'] = !(int)$r['files_removed'] && (bool)array_filter($fl, function ($f) { return (bool)preg_match('#^image/(png|jpe?g|webp|gif)$#', (string)($f['type'] ?? '')); });
@@ -1563,6 +1649,7 @@ switch ($action) {
     $o['delivery'] = (object)deliv_info($o); $o['deliv_files'] = deliv_files((string)$o['id']); $o['deliv_days'] = DELIV_DAYS;
     if (is_3x($o) && (float)$o['paid'] > 0 && (float)$o['paid'] < (float)$o['total'] - 0.004) { $nx = inst_next($o); $o['inst'] = ['next' => $nx[0], 'amount' => $nx[1], 'billed' => round((float)$o['billed'], 2), 'open' => pay_amount($o)]; }
     try { if (filter_var((string)$o['email'], FILTER_VALIDATE_EMAIL)) { stamp_code((string)$o['email']); $o['stamps'] = stamp_card((string)$o['email']); $o['stamps']['per'] = STAMPS_PER_CARD; $o['stamps']['usd'] = STAMP_CARD_USD; } } catch (Throwable $e) {}
+    try { $cv = order_chat($o, false); if ($cv) { $n = chat_db()->prepare("SELECT COUNT(*) FROM messages WHERE conv_id = ? AND sender IN ('admin','visitor')"); $n->execute([$cv['id']]); $o['chat'] = ['id' => (string)$cv['id'], 'unread' => (int)$cv['unread_admin'], 'n' => (int)$n->fetchColumn()]; } } catch (Throwable $e) {}
     $ps = db()->prepare('SELECT txn_id, amount, currency, payer, status, created FROM payments WHERE order_id = ? ORDER BY created'); $ps->execute([$o['id']]);
     $o['payments'] = array_map(function ($r) { $r['amount'] = (float)$r['amount']; $r['created'] = (int)$r['created']; return $r; }, $ps->fetchAll());
     jout(200, ['order' => $o]);
@@ -1653,6 +1740,10 @@ switch ($action) {
     if ($sg !== '' && in_array($status, ['new', 'paid'], true)) $status = 'in_progress';
     if ($sg === 'Final files' && !empty($in['done'])) $status = 'done';
     db()->prepare('UPDATE orders SET stage = ?, stage_note = ?, stage_at = ?, status = ?, updated = ? WHERE id = ?')->execute([$sg, $note, $now, $status, $now, $o['id']]);
+    $chat = false;   // the update also goes into the order chat (only when the stage or the note changed)
+    if (($sg !== '' || $note !== '') && ($sg !== (string)$o['stage'] || $note !== (string)$o['stage_note'])) {
+      try { $cv = order_chat($o, true); order_chat_post((string)$cv['id'], 'admin', '📌 ' . ($sg !== '' ? "Progress: $sg" : 'Update') . ($note !== '' ? "\n$note" : ''), 'Keiko'); $chat = true; } catch (Throwable $e) {}
+    }
     if ($status === 'done' && $o['status'] !== 'done') stamp_update($cfg, [(string)$o['email'], (string)($o['ref_email'] ?? '')], $SITE);
     $mailed = false;
     if (!empty($in['notify']) && filter_var((string)$o['email'], FILTER_VALIDATE_EMAIL)) {
@@ -1663,7 +1754,13 @@ switch ($action) {
         . '<p><a href="' . h($url) . '">See your order progress</a></p>' . ($status === 'done' ? '<p>Happy with your art? I would love a short review: <a href="' . h($url) . '#rv">leave a review</a> (it shows as "Verified order" on my site). ♡</p>' : '') . '<p>— Keiko, KeikoArts</p></div>',
         "Hi $cn,\n\n$what\n" . ($note !== '' ? "\n$note\n" : '') . "\nSee your order progress: $url\n" . ($status === 'done' ? "\nHappy with your art? Leave a short review here: $url#rv\n" : '') . "\n— Keiko, KeikoArts", OWNER_EMAIL);
     }
-    jout(200, ['status' => $status, 'mailed' => $mailed]);
+    jout(200, ['status' => $status, 'mailed' => $mailed, 'chat' => $chat]);
+  }
+  case 'chat_open': {   // admin: "Chat with client" on the order page -> the order's chat in admin -> Chats (made on first use)
+    $o = order_row((string)($in['id'] ?? ''));
+    if (!preg_match('/^[a-f0-9]{16}$/', (string)$o['view_key'])) { $o['view_key'] = bin2hex(random_bytes(8)); db()->prepare('UPDATE orders SET view_key = ? WHERE id = ?')->execute([$o['view_key'], $o['id']]); }
+    $cv = order_chat($o, true);
+    jout(200, ['conv' => (string)$cv['id']]);
   }
   case 'bill_next': {   // 3 payments: Keiko bills the next installment (2 of 3, 3 of 3); the client's pay link then asks for it
     $o = order_row((string)($in['id'] ?? ''));
@@ -1902,6 +1999,7 @@ switch ($action) {
     $db->prepare('DELETE FROM orders WHERE id = ?')->execute([$o['id']]);
     // personal data that belongs to this order goes too (security audit 11 Dec 2026); payment amounts stay for the books, without the payer's email
     foreach (['UPDATE payments SET payer = \'\' WHERE order_id = ?', 'DELETE FROM reviews WHERE order_id = ?'] as $q) { try { $db->prepare($q)->execute([$o['id']]); } catch (Throwable $e) {} }
+    try { $cdb = chat_db(); $cdb->prepare('DELETE FROM messages WHERE conv_id IN (SELECT id FROM conversations WHERE order_id = ?)')->execute([$o['id']]); $cdb->prepare('DELETE FROM conversations WHERE order_id = ?')->execute([$o['id']]); } catch (Throwable $e) {}
     $em = strtolower(trim((string)$o['email']));
     if ($em !== '' && !empty($in['all'])) {   // "delete everything about this client": only when no other order uses this email
       $st = $db->prepare('SELECT COUNT(*) FROM orders WHERE lower(email) = ?'); $st->execute([$em]);
