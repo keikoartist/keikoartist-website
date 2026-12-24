@@ -1520,7 +1520,7 @@ $in = json_decode($raw, true);
 if (!is_array($in)) fail(400, 'bad json');
 require_admin($cfg, $in);
 $action = (string)($in['action'] ?? '');
-if (!in_array($action, ['count', 'list', 'get', 'pdf', 'brief', 'file', 'stats', 'settings_get', 'storage', 'ipnlog', 'shop_list', 'admin_log', 'pdflink', 'paylink'], true))
+if (!in_array($action, ['count', 'list', 'get', 'pdf', 'brief', 'file', 'thumb', 'stats', 'settings_get', 'storage', 'ipnlog', 'shop_list', 'admin_log', 'pdflink', 'paylink'], true))
   admin_log($action, (string)($in['id'] ?? '') . (isset($in['status']) && is_string($in['status']) ? ' → ' . $in['status'] : '') . (isset($in['total']) && is_numeric($in['total']) ? ' total ' . $in['total'] : ''));
 
 switch ($action) {
@@ -1530,11 +1530,19 @@ switch ($action) {
   case 'list': {
     $s = (string)($in['status'] ?? 'new');
     if (mt_rand(1, 5) === 1) { prune_files(); deliv_prune(); }
-    $sql = 'SELECT id, kind, status, name, email, discord, service, package, plan, total, due, paid, files, created FROM orders';
+    $sql = 'SELECT id, kind, status, name, email, discord, service, package, plan, total, due, paid, files, created, stage, approved, files_removed, fields, lines FROM orders';
     if ($s === 'open') { $st = db()->prepare("$sql WHERE status IN ('new','paid','in_progress') ORDER BY created DESC LIMIT 300"); $st->execute(); }
     elseif (in_array($s, STATUSES, true)) { $st = db()->prepare("$sql WHERE status = ? ORDER BY created DESC LIMIT 300"); $st->execute([$s]); }
     else { $st = db()->prepare("$sql ORDER BY created DESC LIMIT 300"); $st->execute(); }
-    $rows = array_map(function ($r) { $r['total'] = (float)$r['total']; $r['due'] = (float)$r['due']; $r['paid'] = (float)$r['paid']; $r['created'] = (int)$r['created']; $r['files'] = count(json_decode((string)$r['files'], true) ?: []); return $r; }, $st->fetchAll());
+    $rows = array_map(function ($r) {
+      $r['total'] = (float)$r['total']; $r['due'] = (float)$r['due']; $r['paid'] = (float)$r['paid']; $r['created'] = (int)$r['created'];
+      $fl = json_decode((string)$r['files'], true) ?: []; $r['files'] = count($fl);
+      // board cards (like VGen): a picture when the client sent an image, the client's deadline and rush
+      $r['img'] = !(int)$r['files_removed'] && (bool)array_filter($fl, function ($f) { return (bool)preg_match('#^image/(png|jpe?g|webp|gif)$#', (string)($f['type'] ?? '')); });
+      $fd = json_decode((string)$r['fields'], true) ?: []; $dl = (string)($fd['Deadline'] ?? ''); $r['deadline'] = preg_match('/^\d{4}-\d{2}-\d{2}$/', $dl) ? $dl : '';
+      $r['rush'] = strpos((string)$r['lines'], 'Rush delivery') !== false; $r['approved'] = (int)$r['approved'];
+      unset($r['fields'], $r['lines'], $r['files_removed']);
+      return $r; }, $st->fetchAll());
     $new = (int)db()->query("SELECT COUNT(*) FROM orders WHERE status = 'new'")->fetchColumn();
     jout(200, ['orders' => $rows, 'new' => $new]);
   }
@@ -1726,6 +1734,27 @@ switch ($action) {
     if ($v === -1) db()->prepare('DELETE FROM reviews WHERE order_id = ?')->execute([$o['id']]);
     else db()->prepare('UPDATE reviews SET approved = ? WHERE order_id = ?')->execute([$v ? 1 : 0, $o['id']]);
     jout(200, ['review' => review_row((string)$o['id'])]);
+  }
+  case 'thumb': {   // small square picture of the client's first reference image, for the board cards (like VGen); cached next to the files
+    $o = order_row((string)($in['id'] ?? ''));
+    $dir = data_dir() . '/order-files/' . $o['id']; $t = "$dir/thumb-160.jpg";
+    if (!is_file($t)) {
+      $src = '';
+      foreach (json_decode((string)$o['files'], true) ?: [] as $f) {
+        if (!preg_match('#^image/(png|jpe?g|webp|gif)$#', (string)($f['type'] ?? ''))) continue;
+        $p = "$dir/" . basename((string)$f['name']); if (is_file($p) && filesize($p) <= 15 * 1048576) { $src = $p; break; }
+      }
+      $info = $src !== '' ? @getimagesize($src) : false;
+      if (!$info || $info[0] * $info[1] > 50000000 || !function_exists('imagecreatefromstring')) fail(404, 'no picture');
+      @ini_set('memory_limit', '512M');
+      $im = @imagecreatefromstring((string)file_get_contents($src)); if (!$im) fail(404, 'no picture');
+      $w = imagesx($im); $h = imagesy($im); $sq = min($w, $h);
+      $dst = imagecreatetruecolor(160, 160); imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
+      imagecopyresampled($dst, $im, 0, 0, (int)(($w - $sq) / 2), (int)(($h - $sq) / 4), 160, 160, $sq, $sq);   // portrait: crop near the top, where the face usually is
+      imagedestroy($im); @imagejpeg($dst, $t, 78); imagedestroy($dst);
+      if (!is_file($t)) fail(404, 'no picture');
+    }
+    header('Content-Type: image/jpeg'); header('Content-Length: ' . filesize($t)); header('Cache-Control: private, max-age=86400'); readfile($t); exit;
   }
   case 'file': {
     $o = order_row((string)($in['id'] ?? ''));
