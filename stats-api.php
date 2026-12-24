@@ -1,4 +1,5 @@
 <?php
+@ini_set('display_errors', '0'); @ini_set('log_errors', '1');   // never show PHP errors to visitors, also when the host has display_errors On (audit 23 Dec 2026)
 // Simple visit counter for keikoartist.com: no cookies, no third parties, the IP is never stored.
 // The browser sends a small beacon (page view, order form opened, order sent, spin).
 // Once a day the first request posts yesterday's summary to Keiko's Discord (same webhook as orders).

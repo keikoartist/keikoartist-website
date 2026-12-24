@@ -189,4 +189,15 @@ Re-audit 23 Dec 2026 (separate agent, same skill): 0 Kritis, 1 Tinggi, 5 Sedang,
 - INP-04: reference uploads must start with the real file signature (`file_sig_ok()`: jpg, png, gif, webp, pdf, psd, heic, clip); live-browser-test.yml test files carry the signatures.
 - LAIN-02: Christmas wheel 2 spins per IP per day (was 3 per 10 min).
 - LAIN-04 (partly): tools/ftp_deploy.py never falls back to plain FTP any more and checks the certificate when it matches (log says "certificate checked" or "NOT checked (name mismatch)"). htaccess.yml still uses plain FTP: a verified FTPS needs the server name that matches the hosting certificate (owner: cPanel → FTP Accounts → "Configure FTP Client", then update the FTP_SERVER secret). Never use curl -k.
-- Still open: DEP-05 PHP 7.4 (owner: cPanel → Select PHP Version → 8.3, `display_errors` Off; local tests ran on 8.3 without warnings), HDR-07 CSP enforcement (X embeds can't be tested from the sandbox), PUB-04 HTML comments (accepted: the repo is public anyway), DAT-03 (accepted pending owner OK until 11 Jun 2027). Not checked: coupon double use in the same second (`coupons_used` insert after pricing).
+- Still open: DEP-05 PHP 7.4 (owner: cPanel → Select PHP Version → 8.3, `display_errors` Off; local tests ran on 8.3 without warnings), HDR-07 CSP enforcement (X embeds can't be tested from the sandbox), PUB-04 HTML comments (accepted: the repo is public anyway), DAT-03 (accepted pending owner OK until 11 Jun 2027). Coupon double use: fixed 24 Dec (see Anti-cheat).
+
+Anti-cheat review (owner, 24 Dec 2026: "pastikan tidak ada celah curang lagi"), fixed and tested locally:
+- Prize codes are claimed in the same database transaction as the order (`INSERT OR IGNORE` + rowCount): two orders at once with one code → one discount, the other gets 409.
+- Payment plan from the browser is normalised to Full payment / 50/50 / 3x installments; 3x is refused under $150 before the fee (same rule as the form).
+- `check_lines()`: no add-on after the rush line, so rush is always 25% of the whole item.
+- IPN: a Custom Inquiry paid before Keiko sent its invoice (`approved` 0, i.e. a hand-made PayPal link at the client's own price) is NOT marked Paid; Discord says "Payment before the price was agreed".
+- Stamp card: such unapproved Custom Inquiries never count (orders from 24 Dec 2026 on). When a card fills and a friend order was paid from the same PayPal account as the client's own orders (`stamp_suspect()`), Discord warns and the client is NOT emailed automatically.
+- Admin: "⚠️ paid less than asked" on orders marked Paid/In progress/Done whose PayPal payments are below the first amount the plan asks (old $1 links, reversals); "Deliver" asks again when the client has not paid in full.
+- PHP errors are never shown to visitors (`ini_set('display_errors','0')` in every API file), whatever cPanel says.
+- Admin bug fixed: `delivery` came back as `[]` when nothing was delivered and `[].at` is a function in JS, so every order showed "Delivered ✓ · Invalid Date"; the API now returns `{}`.
+- Open (owner's call): stamps count for any order amount, so 5 separate $5 static-emote orders (~$28) fill a card. A minimum per stamp (Claude suggests $30 before the fee) was asked, not applied.

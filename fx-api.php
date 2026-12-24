@@ -1,4 +1,5 @@
 <?php
+@ini_set('display_errors', '0'); @ini_set('log_errors', '1');   // never show PHP errors to visitors, also when the host has display_errors On (audit 23 Dec 2026)
 // Exchange rate USD → the visitor's currency, for the "≈ Rp …" line under the order total (approximate; invoices are always USD).
 // Fetched by the server (ECB rates from frankfurter, open.er-api.com as backup) and cached for 12 hours in keikoarts-data/fx.json.
 header('Content-Type: application/json');

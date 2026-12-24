@@ -9,6 +9,7 @@
  * Optional config in keikoarts-config.php (server only): 'discord_webhook', 'chat_admin_password'.
  */
 declare(strict_types=1);
+@ini_set('display_errors', '0'); @ini_set('log_errors', '1');   // never show PHP errors to visitors, also when the host has display_errors On (audit 23 Dec 2026)
 const KA_API = true;
 header('X-Content-Type-Options: nosniff');
 header('Cache-Control: no-store');
@@ -340,12 +341,13 @@ function stamp_card(string $email): array {
   $e = strtolower(trim($email)); $out = ['code' => '', 'stamps' => 0, 'amount' => 0.0, 'earned' => 0, 'given' => 0, 'notified' => 0, 'left' => 0, 'own' => 0, 'friends' => 0];
   if (!filter_var($e, FILTER_VALIDATE_EMAIL)) return $out;
   $d = stamp_db();
-  $st = $d->prepare("SELECT email, status, total, tax, paid FROM orders WHERE (lower(email) = ? OR lower(ref_email) = ?) AND status <> 'cancelled' AND COALESCE(kind,'') <> 'shop' ORDER BY created");   // asset-shop purchases give no stamps
+  $st = $d->prepare("SELECT email, status, total, tax, paid, kind, approved, created FROM orders WHERE (lower(email) = ? OR lower(ref_email) = ?) AND status <> 'cancelled' AND COALESCE(kind,'') <> 'shop' ORDER BY created");   // asset-shop purchases give no stamps
   $st->execute([$e, $e]);
   $n = 0; $amt = 0.0;
   foreach ($st->fetchAll() as $r) {
     $total = (float)$r['total'];
     if (!($r['status'] === 'done' || ($total > 0 && (float)$r['paid'] + 0.01 >= $total))) continue;   // only fully paid (or finished) orders count
+    if (($r['kind'] ?? '') === 'custom' && !(int)$r['approved'] && $r['status'] !== 'done' && (int)$r['created'] >= 1798045200) continue;   // anti-cheat (24 Dec 2026): a Custom Inquiry counts once Keiko agreed its price
     $friend = strtolower(trim((string)$r['email'])) !== $e;
     $out[$friend ? 'friends' : 'own']++;
     $n++; $amt += max(0, round($total - (float)$r['tax'], 2));
@@ -365,19 +367,33 @@ function stamp_update(array $cfg, array $emails, string $site): void {
       $c = stamp_card($e);
       if ($c['earned'] <= $c['notified']) continue;
       stamp_db()->prepare('UPDATE stamp_codes SET notified = ? WHERE email = ?')->execute([$c['earned'], $e]);
+      $sus = stamp_suspect($e);
       $st = db()->prepare('SELECT name FROM orders WHERE lower(email) = ? ORDER BY created DESC LIMIT 1'); $st->execute([$e]); $nm = no_links((string)($st->fetchColumn() ?: '')) ?: 'there';
       $hook = discord_hook($cfg);
       if ($hook) discord_post($hook, ['username' => 'KeikoArts Orders', 'allowed_mentions' => ['parse' => []], 'embeds' => [[
         'title' => '🎁 Stamp card full · free art earned', 'color' => 0xF2628F,
-        'description' => "$nm ($e) filled a stamp card. Free art to give: {$c['left']}.\nWhen you have given it: admin → the client's order → Stamp card → \"Free art given\".",
+        'description' => "$nm ($e) filled a stamp card. Free art to give: {$c['left']}.\nOrders counted so far: {$c['own']} own, {$c['friends']} from friends."
+                       . ($sus ? "\n⚠️ Check first: some friend orders on this card were paid from the same PayPal account as this client's own orders. The client was NOT emailed: give the free art only if the friends are real." : '')
+                       . "\nWhen you have given it: admin → the client's order → Stamp card → \"Free art given\".",
         'footer' => ['text' => 'keikoartist.com/admin → Orders']]]]);
-      send_mail($e, 'You earned a free art ♡ KeikoArts stamp card',
+      if (!$sus) send_mail($e, 'You earned a free art ♡ KeikoArts stamp card',
         '<div style="font-family:Arial,sans-serif;color:#7a2846;font-size:14px"><p>Hi ' . h($nm) . ',</p><p><b>Your stamp card is full, so you get 1 free art from me!</b> ♡</p>'
         . '<p>Reply to this email or message me on Discord to tell me what you would like, and I will set it up for you.</p>'
         . '<p>Your friend code is still <b>' . h($c['code']) . '</b>: every friend who orders with it gives you a new stamp.</p><p>— Keiko, KeikoArts</p></div>',
         "Hi $nm,\n\nYour stamp card is full, so you get 1 free art from me!\nReply to this email or message me on Discord to tell me what you would like.\n\nYour friend code is still {$c['code']}: every friend who orders with it gives you a new stamp.\n\n— Keiko, KeikoArts", OWNER_EMAIL);
     } catch (Throwable $x) {}
   }
+}
+/* friend orders paid by a PayPal account that also paid the client's own orders (or is the client's email): one person with two emails */
+function stamp_suspect(string $e): bool {
+  try {
+    $d = db();
+    $q = $d->prepare("SELECT DISTINCT lower(p.payer) FROM payments p JOIN orders o ON o.id = p.order_id WHERE lower(o.email) = ? AND p.payer <> ''"); $q->execute([$e]);
+    $mine = array_merge([$e], $q->fetchAll(PDO::FETCH_COLUMN));
+    $q = $d->prepare("SELECT DISTINCT lower(p.payer) FROM payments p JOIN orders o ON o.id = p.order_id WHERE lower(o.ref_email) = ? AND lower(o.email) <> ? AND p.payer <> ''"); $q->execute([$e, $e]);
+    foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $p) if (in_array($p, $mine, true)) return true;
+  } catch (Throwable $x) {}
+  return false;
 }
 /* the stamp card box on the client's tracking page */
 function stamp_html(string $email, string $site): string {
@@ -434,7 +450,7 @@ function check_lines(array $in): ?array {
       if ($exp !== null) { $cur = $sn; $svcs[] = $sn; $pkgs[] = $rest . ($q > 1 ? ' × ' . $q : ''); $itemSub = 0.0; $rushDone = false; break; }
     }
     if ($exp === null && $cur !== null && $lab === 'Rush delivery (+25%)' && !$rushDone) { $exp = round($itemSub * 0.25, 2); $rushDone = true; }
-    elseif ($exp === null && $cur !== null) {   // add-on of the service above: "Name" or "Name × q"
+    elseif ($exp === null && $cur !== null && !$rushDone) {   // add-on of the service above: "Name" or "Name × q" (never after the rush line, so rush is 25% of the whole item)
       $nm = $lab; $q = 1;
       if (preg_match('/^(.*) × (\d{1,2})$/u', $lab, $m)) { $nm = $m[1]; $q = (int)$m[2]; }
       foreach ((array)($P[$cur]['addons'] ?? []) as $ad) if (is_array($ad) && ((string)$ad[0] === $lab || ((string)$ad[0] === $nm && $q >= 1 && $q <= 20))) { $exp = round((float)$ad[1] * ((string)$ad[0] === $lab ? 1 : $q), 2); break; }
@@ -680,15 +696,16 @@ if (($_GET['a'] ?? '') === 'ipn') {
   }
   if ($exp === null) $exp = $def;
   $full = $cur === 'USD' && $paid + 0.01 >= $exp;
-  $status = ($ps === 'Completed' && $o['status'] === 'new' && $full) ? 'paid' : $o['status'];
+  $hold = $ps === 'Completed' && $full && ($o['kind'] ?? '') === 'custom' && !(int)($o['approved'] ?? 0);   // paid with a hand-made PayPal link before Keiko agreed the price
+  $status = ($ps === 'Completed' && $o['status'] === 'new' && $full && !$hold) ? 'paid' : $o['status'];
   $db->prepare('UPDATE orders SET paid = ?, status = ?, updated = ? WHERE id = ?')->execute([$paid, $status, time(), $id]);
-  $log(1, "$ps $amt $cur for $id ($txn)" . ($ps === 'Completed' && !$full ? " LOW, expected $exp" : ''));
+  $log(1, "$ps $amt $cur for $id ($txn)" . ($ps === 'Completed' && !$full ? " LOW, expected $exp" : '') . ($hold ? ' HELD (custom, price not agreed)' : ''));
   $hook = discord_hook($cfg);
   if ($hook) discord_post($hook, ['username' => 'KeikoArts Orders', 'allowed_mentions' => ['parse' => []], 'embeds' => [[
-    'title' => ($ps === 'Completed' ? ($full ? '💰 Payment received · ' : '⚠️ Payment too low, please check · ') : '↩️ Payment ' . strtolower($ps) . ' · ') . $id,
+    'title' => ($ps === 'Completed' ? ($hold ? '⚠️ Payment before the price was agreed, please check · ' : ($full ? '💰 Payment received · ' : '⚠️ Payment too low, please check · ')) : '↩️ Payment ' . strtolower($ps) . ' · ') . $id,
     'description' => money2($amt) . " $cur" . ($cur !== 'USD' ? ' (not USD, please check)' : '') . ' via PayPal', 'color' => $ps === 'Completed' ? 0x1D9A55 : 0xC22B52,
     'fields' => [['name' => 'Client', 'value' => (string)($o['name'] ?: '-'), 'inline' => true], ['name' => 'Paid so far', 'value' => money2($paid) . ' of ' . money2((float)$o['total']), 'inline' => true],
-                 ['name' => 'Status', 'value' => $status === 'paid' ? 'Marked Paid ✓' : ($ps === 'Completed' && !$full ? 'NOT marked paid: expected ' . money2($exp) . ' USD' : $status), 'inline' => false]],
+                 ['name' => 'Status', 'value' => $hold ? 'NOT marked paid: this Custom Inquiry was paid before you sent its invoice. Check the price; set the status by hand or refund.' : ($status === 'paid' ? 'Marked Paid ✓' : ($ps === 'Completed' && !$full ? 'NOT marked paid: expected ' . money2($exp) . ' USD' : $status)), 'inline' => false]],
     'footer' => ['text' => 'keikoartist.com/admin → Orders']]]]);
   stamp_update($cfg, [(string)$o['email'], (string)($o['ref_email'] ?? '')], $SITE);
   if (($o['kind'] ?? '') === 'shop' && $ps === 'Completed' && $full) { try { $o['paid'] = $paid; shop_deliver($o, $cfg, $SITE); } catch (Throwable $e) { $log(0, 'shop delivery failed: ' . $e->getMessage()); } }
@@ -1206,7 +1223,9 @@ if (($_GET['a'] ?? '') === 'submit') {
 
   if (!$dry && $email !== '') rate_limit('ordermail:' . strtolower($email), 8, 86400);   // at most 8 order emails a day to one address
   $kind = $service === 'Custom Inquiry' ? 'custom' : 'request';
-  $plan = $fields['Payment plan'] ?? 'Full payment';
+  $plan = (string)($fields['Payment plan'] ?? 'Full payment');
+  $plan = strpos($plan, '50/50') !== false ? '50/50' : (preg_match('/3x|3×/iu', $plan) ? '3x installments' : 'Full payment');   // only the three plans of the order form (anti-cheat 24 Dec 2026)
+  $fields['Payment plan'] = $plan;
   if ($kind === 'custom') {
     $price = round((float)str_replace(',', '.', (string)($_POST['_price'] ?? 0)), 2);
     if ($price < 5 || $price > 10000) fail(400, 'Please enter your price ($5 – $10,000).');
@@ -1257,6 +1276,8 @@ if (($_GET['a'] ?? '') === 'submit') {
     if ($coupon && $coupon['valid'] && !$coupon['used']) $fields['Coupon code'] = $coupon['code'] . ' · ' . $coupon['prize'] . ($coupon['percent'] ? ' (applied)' : ' (add by hand)');
     elseif ($coupon) $fields['Coupon code'] = $coupon['code'] . ($coupon['valid'] ? ' · already used, not applied' : ' · not found, not applied');
     $price = round($total - $tax, 2);
+    $pre = 0.0; foreach ($lines as $l) if (!preg_match('/^(PayPal fee|Christmas code)/', (string)$l[0])) $pre += (float)$l[1];
+    if ($plan === '3x installments' && $pre < 149.99) fail(400, '3 payments are available for orders above $150. Please choose full payment or 50/50.');   // same rule as the order form
     $due = $total > 0 ? ceil(round($total * $k * 100, 6)) / 100 : 0.0;
   }
   // friend code: the friend who shared it gets a stamp once this order is paid (no price change)
@@ -1345,11 +1366,18 @@ if (($_GET['a'] ?? '') === 'submit') {
         'service' => $service, 'package' => $fields['Package'] ?? '', 'plan' => $plan, 'price' => $price, 'tax' => $tax,
         'total' => $total, 'due' => $due, 'fields' => json_encode($fields, JSON_UNESCAPED_UNICODE), 'files' => json_encode($files)];
   $now = time(); $vkey = bin2hex(random_bytes(8));
-  if (!empty($coupon) && $coupon['valid'] && !$coupon['used']) { try { $db->prepare('INSERT OR IGNORE INTO coupons_used(code, order_id, used) VALUES(?,?,?)')->execute([$coupon['code'], $id, time()]); } catch (Throwable $e) {} }
   if ($email !== '') { try { $db->prepare('UPDATE carts SET done = 1 WHERE email = ?')->execute([$email]); } catch (Throwable $e) {} }   // they ordered: no cart reminder
-  $db->prepare('INSERT INTO orders(id,kind,status,name,email,discord,service,package,plan,price,tax,total,due,fields,files,created,updated,paid,view_key,lines,ref_email)
-                VALUES(?,?,\'new\',?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?)')
-     ->execute([$id, $kind, $name, $email, $o['discord'], $service, $o['package'], $plan, $price, $tax, $total, $due, $o['fields'], $o['files'], $now, $now, $vkey, json_encode($lines, JSON_UNESCAPED_UNICODE), $refEmail]);
+  $db->beginTransaction();   // the prize code is claimed together with the order: one use per code, also when two orders arrive in the same second
+  try {
+    if (!empty($coupon) && $coupon['valid'] && !$coupon['used']) {
+      $cq = $db->prepare('INSERT OR IGNORE INTO coupons_used(code, order_id, used) VALUES(?,?,?)'); $cq->execute([$coupon['code'], $id, time()]);
+      if ($cq->rowCount() === 0) { $db->rollBack(); fail(409, 'This prize code was just used on another order. Please remove it from the form and send the order again.'); }
+    }
+    $db->prepare('INSERT INTO orders(id,kind,status,name,email,discord,service,package,plan,price,tax,total,due,fields,files,created,updated,paid,view_key,lines,ref_email)
+                  VALUES(?,?,\'new\',?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?)')
+       ->execute([$id, $kind, $name, $email, $o['discord'], $service, $o['package'], $plan, $price, $tax, $total, $due, $o['fields'], $o['files'], $now, $now, $vkey, json_encode($lines, JSON_UNESCAPED_UNICODE), $refEmail]);
+    $db->commit();
+  } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
   $myCode = ''; try { $myCode = stamp_code($email); } catch (Throwable $e) {}
 
   // the client can pay right away with PayPal (amount filled in); Keiko refunds in full if she cannot take the order
@@ -1518,7 +1546,7 @@ switch ($action) {
     $o['remaining_url'] = $rem > 0 && $o['paid'] > 0 ? paypal_link($rem, $o['id'], order_label($o) . ', remaining balance', $SITE) : '';
     unset($o['view_key']);
     $o['review'] = review_row((string)$o['id']);
-    $o['delivery'] = deliv_info($o); $o['deliv_files'] = deliv_files((string)$o['id']); $o['deliv_days'] = DELIV_DAYS;
+    $o['delivery'] = (object)deliv_info($o); $o['deliv_files'] = deliv_files((string)$o['id']); $o['deliv_days'] = DELIV_DAYS;
     if (is_3x($o) && (float)$o['paid'] > 0 && (float)$o['paid'] < (float)$o['total'] - 0.004) { $nx = inst_next($o); $o['inst'] = ['next' => $nx[0], 'amount' => $nx[1], 'billed' => round((float)$o['billed'], 2), 'open' => pay_amount($o)]; }
     try { if (filter_var((string)$o['email'], FILTER_VALIDATE_EMAIL)) { stamp_code((string)$o['email']); $o['stamps'] = stamp_card((string)$o['email']); $o['stamps']['per'] = STAMPS_PER_CARD; $o['stamps']['usd'] = STAMP_CARD_USD; } } catch (Throwable $e) {}
     $ps = db()->prepare('SELECT txn_id, amount, currency, payer, status, created FROM payments WHERE order_id = ? ORDER BY created'); $ps->execute([$o['id']]);

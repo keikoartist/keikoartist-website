@@ -1,4 +1,5 @@
 <?php
+@ini_set('display_errors', '0'); @ini_set('log_errors', '1');   // never show PHP errors to visitors, also when the host has display_errors On (audit 23 Dec 2026)
 // Christmas spin wheel: the server draws the prize and the claim code, keeps a record and posts it to Discord,
 // so Keiko can check every code a visitor claims. Prize order must match GIFTS in index.html.
 header('Content-Type: application/json');
