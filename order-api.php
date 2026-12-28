@@ -1546,8 +1546,9 @@ if (($_GET['a'] ?? '') === 'submit') {
   foreach ($sum + $fields as $k => $v) $text .= "$k: $v\n";
   $text .= "\n$fileNote\nAdmin: {$SITE}admin/\n";
   if (smtp_cfg() && $bytes > 3 * 1048576) { $attach = []; $text .= "(Reference files: open the admin inbox.)\n"; }   // big files stay in the admin, so the order form answers quickly
-  $mailed = false;   // Keiko's own copy counts in the daily email limit too (audit LAIN-05); over it, Discord still gets the order and the page sends its backup copy
-  if (mail_ok('owner')) {
+  $mailed = false; $ownerSkip = !mail_ok('owner');   // Keiko's own copy counts in the daily email limit too (audit LAIN-05); over it, Discord and the admin inbox still have the order,
+  // and the page sends no backup copy either: that backup goes through FormSubmit (a third party), so strangers must not be able to switch it on (audit LAIN-11)
+  if (!$ownerSkip) {
     $mailed = send_mail(OWNER_EMAIL, $titleTxt, $html, $text, $email, $attach);
     if ($attach && !$mailed) $mailed = send_mail(OWNER_EMAIL, $titleTxt, $html, $text . "\n(Files were too big for email — see the admin inbox.)", $email);
   }
@@ -1606,7 +1607,7 @@ if (($_GET['a'] ?? '') === 'submit') {
       . '<p><b>Next step:</b> ' . ($kind === 'custom' ? 'I check your idea and price within 6 hours (WIB). Once we agree, I email your invoice with a one-click PayPal link.' : 'Pay with the PayPal link in your email to secure your slot (card or PayPal balance).') . '</p><p class="muted">Want to chat on Discord? <a class="back" href="' . DISCORD_USER . '">Join my Discord server</a> and send your order ID.</p>', true);
   }
   jout(200, ['id' => $id, 'kind' => $kind, 'price' => $price, 'tax' => $tax, 'total' => $total, 'due' => $due, 'plan' => $plan,
-             'pay_url' => $payUrl, 'pdf_url' => pdf_link(['id' => $id, 'view_key' => $vkey], $SITE), 'track_url' => track_link(['id' => $id, 'view_key' => $vkey], $SITE), 'friend_code' => $myCode, 'date' => $dateStr, 'emailed' => $clientMailed, 'notified' => $mailed, 'files' => count($files), 'skipped_files' => $skipped, 'skipped_names' => $skippedNames, 'key' => $vkey]);
+             'pay_url' => $payUrl, 'pdf_url' => pdf_link(['id' => $id, 'view_key' => $vkey], $SITE), 'track_url' => track_link(['id' => $id, 'view_key' => $vkey], $SITE), 'friend_code' => $myCode, 'date' => $dateStr, 'emailed' => $clientMailed, 'notified' => $mailed || $ownerSkip, 'files' => count($files), 'skipped_files' => $skipped, 'skipped_names' => $skippedNames, 'key' => $vkey]);
 }
 
 /* =================== public: download a delivered file (private link from the tracking page / delivery email) =================== */
