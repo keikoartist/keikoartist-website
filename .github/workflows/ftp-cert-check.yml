@@ -1,0 +1,68 @@
+name: FTP certificate check (manual, no login)
+
+# Reads the certificate the FTP server shows for encrypted FTP (FTPS) and tells which name it is valid for,
+# so deploys and htaccess.yml can check it (security audit LAIN-04, 24 Dec 2026).
+# It never logs in: no user name or password is sent, only AUTH TLS and QUIT.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cert:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Read the FTP certificate (no login)
+        env:
+          SRV: ${{ secrets.FTP_SERVER }}
+        run: |
+          python3 - <<'EOF'
+          import ftplib, ipaddress, os, re, ssl, subprocess
+          host = os.environ['SRV'].strip()
+          try:
+              ipaddress.ip_address(host); print('FTP_SERVER secret is an IP address')
+          except ValueError:
+              print('FTP_SERVER secret is a host name')
+
+          def open_tls(ctx, name=None):
+              f = ftplib.FTP_TLS(context=ctx, timeout=30)
+              f.connect(host, 21)
+              if name:
+                  f.host = name   # check the certificate against this name; the connection still goes to FTP_SERVER
+              f.auth()
+              return f
+
+          def close(f):
+              try: f.quit()
+              except Exception: f.close()
+
+          none = ssl.create_default_context(); none.check_hostname = False; none.verify_mode = ssl.CERT_NONE
+          f = open_tls(none); der = f.sock.getpeercert(binary_form=True); close(f)
+          open('cert.der', 'wb').write(der)
+          info = subprocess.run(['openssl', 'x509', '-inform', 'DER', '-in', 'cert.der', '-noout', '-subject', '-issuer', '-dates',
+                                 '-fingerprint', '-sha256', '-ext', 'subjectAltName'], capture_output=True, text=True).stdout
+          print(info)
+
+          chain = ssl.create_default_context(); chain.check_hostname = False
+          try:
+              close(open_tls(chain)); print('chain: trusted (issued by a known certificate authority)')
+          except ssl.SSLCertVerificationError as e:
+              print('chain: NOT trusted:', e.verify_message)
+
+          names = re.findall(r'DNS:([^,\s]+)', info)
+          cn = re.search(r'subject=.*?CN\s*=\s*([^,/\n]+)', info)
+          if cn and cn.group(1).strip() not in names:
+              names.append(cn.group(1).strip())
+          for n in names:
+              t = 'ftp' + n[1:] if n.startswith('*.') else n
+              try:
+                  close(open_tls(ssl.create_default_context(), t)); print(f'full check as {t}: OK')
+              except ssl.SSLCertVerificationError as e:
+                  print(f'full check as {t}: fails ({e.verify_message})')
+          try:
+              close(open_tls(ssl.create_default_context())); print('full check as FTP_SERVER: OK')
+          except ssl.SSLCertVerificationError as e:
+              print(f'full check as FTP_SERVER: fails ({e.verify_message})')
+          EOF
