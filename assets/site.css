@@ -125,6 +125,11 @@ body.xmas header::after{content:"";position:absolute;left:0;right:0;bottom:-3px;
 body.xmas header .logo{position:relative}
 .xmas-pill{display:inline-flex;align-items:center;gap:6px;margin:10px 0 0;font-size:13px;font-weight:600;color:var(--pink-text);background:#fff4f8;border:1px solid var(--line);border-radius:999px;padding:5px 12px}
 .xmas-pill:hover{background:#ffe9f1}
+body.ny header{border-bottom:0}
+body.ny header::after{content:"";position:absolute;left:0;right:0;bottom:-2px;height:2px!important;background:linear-gradient(90deg,#f2628f,#efbd5c 28%,#c9a7ff 55%,#efbd5c 80%,#f2628f)!important;opacity:1;pointer-events:none}
+.ny-pill{border-color:#f1d6a0;background:#fffaf0}
+.ny-pill:hover{background:#fff3dc}
+.ny-pill svg{color:#d99a2b}
 .style-line{margin:8px 0 0;font-size:13.5px;font-weight:600;color:var(--pink-text);letter-spacing:.01em}
 .menu a{display:inline-flex;align-items:center;gap:6px;font-weight:600}.menu a .mi{flex:none;color:var(--pink)}.menu a[aria-current=page],.menu a[aria-current=page] .mi{color:var(--pink-text)}
 .menu a{white-space:nowrap}

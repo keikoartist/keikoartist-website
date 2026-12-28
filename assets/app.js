@@ -1004,6 +1004,12 @@ let tabVisitorN=0,tabAdminN=0;const tabSync=()=>tabDot(tabVisitorN+tabAdminN);
 // New Year bonus badge on the VTuber card
 if(nyOn()){const b=document.querySelector('#services .card.main [data-order="VTuber"]');const card=b&&b.closest('.card');const pr=card&&card.querySelector('.price');
   if(pr){const t=document.createElement('span');t.className='ny-badge';t.innerHTML='<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="8.5" width="17" height="12" rx="2"/><path d="M12 8.5v12M3.5 12.5h17M12 8.5c-1.5-3-5-3.5-5-1.2 0 1.6 2.7 1.2 5 1.2zm0 0c1.5-3 5-3.5 5-1.2 0 1.6-2.7 1.2-5 1.2z"/></svg>New Year bonus: free stream background';pr.parentNode.insertBefore(t,pr);}}
+// New Year theme (owner, 28 Dec 2026): while the New Year bonus runs, gold touches on the brand pink (CSS body.ny), a hero chip that opens the VTuber order form, and the debut section speaks of the new year
+if(nyOn()){document.body.classList.add('ny');
+  const top=document.querySelector('.hero-top');
+  if(top){const c=document.createElement('button');c.type='button';c.className='ny-chip';c.title='New Year bonus: a free stream background with every VTuber model order (not the debut packages), until '+new Date(SEASON.newYear.until+'T12:00:00+07:00').toLocaleDateString('en-US',{month:'long',day:'numeric'});
+    c.setAttribute('aria-label',c.title+'. Open the VTuber order form');c.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 3.5l1.7 4.4 4.4 1.7-4.4 1.7L11 15.7l-1.7-4.4-4.4-1.7 4.4-1.7L11 3.5Z"/><path d="M18.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2Z"/></svg>New Year bonus';c.onclick=()=>openOrder('VTuber');top.appendChild(c);}
+  const dh=document.querySelector('#debut .sec-head h2');if(dh)dh.textContent='Planning your '+SEASON.newYear.until.slice(0,4)+' debut?';}
 // slots left per service (SLOTS.per): on the service cards, in the service list and in the order form
 const slotTxt=k=>{if(typeof SLOTS==='undefined'||!SLOTS.open||!SLOTS.per||!(k in SLOTS.per))return '';const n=SLOTS.per[k];return n>0?`${n} slot${n===1?'':'s'} left`:'Fully booked';};
 (function(){
@@ -1209,7 +1215,7 @@ let seen=false;try{seen=!!localStorage.getItem(KEY+'-seen')}catch(_){seen=true}
 (function(){const hd=document.querySelector('header');if(!hd)return;const calm=matchMedia('(prefers-reduced-motion:reduce)');
   hd.addEventListener('pointerdown',e=>{const el=e.target.closest('a,button');if(!el||!hd.contains(el))return;
     el.classList.add('tap');setTimeout(()=>el.classList.remove('tap'),160);if(calm.matches)return;
-    const ch=document.body.classList.contains('xmas')?'\u2744\uFE0E':'\u2726',cols=['#f2628f','#ff8fb1','#c9a7ff'];
+    const ny=document.body.classList.contains('ny'),ch=!ny&&document.body.classList.contains('xmas')?'\u2744\uFE0E':'\u2726',cols=ny?['#f2628f','#e3a43a','#c9a7ff']:['#f2628f','#ff8fb1','#c9a7ff'];
     for(let i=0;i<7;i++){const s=document.createElement('span'),a=(Math.PI*2*i/7)+Math.random()*.5,d=18+Math.random()*16;
       s.className='tap-spark';s.textContent=ch;s.style.color=cols[i%3];s.style.fontSize=(9+Math.random()*6)+'px';
       s.style.setProperty('--x0',(e.clientX-5)+'px');s.style.setProperty('--y0',(e.clientY-6)+'px');

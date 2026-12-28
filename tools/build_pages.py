@@ -258,7 +258,7 @@ def page(path, title, desc, h1, crumb, body, faq, og_image, order='', extra_ld=N
 </footer>
 <script>
 (function(){{if(new Date()>=new Date('2027-01-07T00:00:00+07:00'))return;document.body.classList.add('xmas');var e=document.querySelector('.phero .eyebrow');if(e){{var a=document.createElement('a');a.href='/?spin=1';a.className='xmas-pill';a.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="vertical-align:-3px"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4" stroke="currentColor" stroke-width="1.2" opacity=".6"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg> Spin the Christmas wheel';e.insertAdjacentElement('afterend',a);}}}})();
-(function(){{try{{var q=new URLSearchParams(location.search),r=document.referrer?new URL(document.referrer).hostname:'';var s=q.get('ref')||q.get('utm_source')||(r&&r!==location.hostname?r:'');navigator.sendBeacon('/stats-api.php',new Blob([JSON.stringify({{e:'view',p:location.pathname,s:s}})],{{type:'application/json'}}));}}catch(_){{}}}})();
+{ny_js(order == 'VTuber')}(function(){{try{{var q=new URLSearchParams(location.search),r=document.referrer?new URL(document.referrer).hostname:'';var s=q.get('ref')||q.get('utm_source')||(r&&r!==location.hostname?r:'');navigator.sendBeacon('/stats-api.php',new Blob([JSON.stringify({{e:'view',p:location.pathname,s:s}})],{{type:'application/json'}}));}}catch(_){{}}}})();
 (function(){{var b=document.querySelector('.burger'),m=document.getElementById('menu');
 b.addEventListener('click',function(){{var o=m.classList.toggle('open');b.setAttribute('aria-expanded',o)}});
 var v=document.querySelector('video');if(v&&'IntersectionObserver'in window){{new IntersectionObserver(function(es){{es.forEach(function(x){{if(!x.isIntersecting&&!v.paused)v.pause()}})}}).observe(v)}}}})();
@@ -784,6 +784,7 @@ def lang_page(l):
     out = out.replace('>Frequently asked questions<', '>' + ('Preguntas frecuentes' if l == 'es' else 'Perguntas frequentes') + '<')
     out = out.replace('<html lang="en">', f'<html lang="{l}">', 1)
     out = out.replace("</svg> Spin the Christmas wheel'", "</svg> " + ('Gira la ruleta de Navidad' if l == 'es' else 'Gire a roleta de Natal') + "'")
+    out = out.replace("</svg> New Year bonus: free stream background'", "</svg> " + ('Bono de Año Nuevo: fondo de stream gratis' if l == 'es' else 'Bônus de Ano Novo: fundo de stream grátis') + "'")
     out = out.replace('href="/?order=VTuber"', f'href="/?order=VTuber&amp;ref={l}"')
     out = out.replace('>Home</a>', '>' + ('Inicio' if l == 'es' else 'Início') + '</a>').replace('"name":"Home"', '"name":"' + ('Inicio' if l == 'es' else 'Início') + '"').replace('content="en_US"', f'content="{L["locale"]}"', 1)
     return re.sub(r'(<link rel="canonical"[^>]*>\n)', lambda m: m.group(1) + LANG_ALTS, out, count=1)
@@ -1343,6 +1344,15 @@ def guide_vts():
 # Christmas page (only built while SEASON is on): order-by date, the spin wheel prizes, popular prices. Facts only from index.html / app.js.
 _SEA = re.search(r'const SEASON = \{ christmas: (true|false), until: "([\d-]+)", orderBy: "([\d-]+)"', SRC)
 XMAS_ON = bool(_SEA and _SEA.group(1) == 'true' and datetime.date.today().isoformat() < _SEA.group(2))
+# New Year theme on the generated pages (owner, 28 Dec 2026): while SEASON.newYear runs, body.ny (gold header line) and a pill to the VTuber order form
+_NYS = re.search(r'newYear: \{ from: "([\d-]+)", until: "([\d-]+)"', SRC)
+def ny_js(pill):
+    """New Year theme on a generated page: body.ny (gold header line); pages that sell the VTuber service (pill=True) also get a pill to its order form."""
+    if not (_NYS and datetime.date.today().isoformat() <= _NYS.group(2)): return ''
+    p = ("var e=document.querySelector('.xmas-pill')||document.querySelector('.phero .eyebrow');if(e){var a=document.createElement('a');a.href='/?order=VTuber';a.className='xmas-pill ny-pill';"
+         "a.innerHTML='%s New Year bonus: free stream background';e.insertAdjacentElement('afterend',a);}" % '<svg viewBox="0 0 24 24" width="16" height="16" style="vertical-align:-3px" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 3.5l1.7 4.4 4.4 1.7-4.4 1.7L11 15.7l-1.7-4.4-4.4-1.7 4.4-1.7L11 3.5Z"/><path d="M18.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2Z"/></svg>') if pill else ''
+    return ("(function(){var d=Date.now();if(d<Date.parse('%sT00:00:00+07:00')||d>Date.parse('%sT23:59:59+07:00'))return;document.body.classList.add('ny');%s})();\n"
+            % (_NYS.group(1), _NYS.group(2), p))
 # Christmas page wording after the order-by date: [h1, lead, cta title, cta text, faq answer]. 1 = rush can still make it, 2 = too late even with rush.
 XM_LATE = {
     1: ['Christmas VTuber Commissions',
