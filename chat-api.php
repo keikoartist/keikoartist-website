@@ -228,6 +228,10 @@ function ka_post_json(string $url, array $payload, array $headers = []): int {
   curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch); return $code;
 }
 function admin_key(array $cfg): string { return hash_hmac('sha256', 'keikoarts-admin-v1', admin_pw($cfg)); }
+function known_device(string $dev): bool {   // the device token Keiko's browser keeps after a login (ka_dev, 30 days); HMAC with admin_key, so a password change ends it
+  global $cfg;
+  return (bool)preg_match('/^(\d{10})\.([a-f0-9]{64})$/', $dev, $m) && (int)$m[1] > time() && hash_equals(hash_hmac('sha256', 'dev|' . $m[1], admin_key(is_array($cfg) ? $cfg : [])), $m[2]);
+}
 /* admin sessions (security audit 11 Dec 2026): tokens last 24 h and renew while Keiko uses the admin; "Log out" ends every session (sess_v) */
 define('ADMIN_TTL', 3600);   // admin session ends after 1 hour without use (audit 23 Dec 2026, was 24 h); renewed while the admin is used; known devices need no new code
 function admin_sig(array $cfg, string $exp): string { $v = (int)(ka_settings()['sess_v'] ?? 1); return hash_hmac('sha256', $exp . '|v' . $v, admin_key($cfg)); }
@@ -327,8 +331,7 @@ switch ($action) {
     if ((int)$st->fetchColumn() >= 10) fail(429, 'Too many wrong attempts. Please wait 10 minutes and try again.');
     // AKS-05 (audit 24 Dec 2026): a device Keiko logged in from before has its own account-wide count, so wrong passwords from
     // other devices can no longer lock her out of the admin (they still lock out every unknown device after 30 in 15 minutes).
-    $dev = (string)($in['device'] ?? ''); $devOk = false;
-    if (preg_match('/^(\d{10})\.([a-f0-9]{64})$/', $dev, $dm) && (int)$dm[1] > $now) $devOk = hash_equals(hash_hmac('sha256', 'dev|' . $dm[1], admin_key($cfg)), $dm[2]);
+    $dev = (string)($in['device'] ?? ''); $devOk = known_device($dev);
     $ga = hash('sha256', $devOk ? 'login:dev' : 'login:all'); $st->execute([$ga, $now - 900]); $gfail = (int)$st->fetchColumn();   // wrong passwords from every IP together (last 15 min)
     if ($gfail >= 30) fail(429, 'Too many wrong attempts on this account. Please wait 15 minutes and try again, or log in from a device you used before.');
     usleep(300000);
@@ -372,10 +375,13 @@ switch ($action) {
     out(200, ['token' => make_token($cfg), 'device' => $devOk ? $dev : $dexp . '.' . hash_hmac('sha256', 'dev|' . $dexp, admin_key($cfg))]);
   }
   case 'reset_request': {   // "Forgot password?": a one-time link (30 min) goes ONLY to Keiko's own Gmail (audit 23 Dec 2026: not to Discord or FormSubmit, so the login code (Discord) and the reset link never share a place)
-    rate_limit('reset:' . client_ip(), 3, 3600); rate_limit('reset:all', 8, 3600);
+    // LAIN-10 (audit 28 Dec 2026): a device Keiko logged in from before has its own hourly count and is not stopped by the daily limit,
+    // so strangers who use up the shared limits cannot block her reset (at most 3 links an hour from her device)
+    $known = known_device((string)($in['device'] ?? ''));
+    rate_limit('reset:' . client_ip(), 3, 3600); rate_limit($known ? 'reset:dev' : 'reset:all', $known ? 3 : 8, 3600);
     $s = ka_settings(); $own = (string)($s['gmail_user'] ?? '');
     if ($own === '' || empty($s['gmail_pass'])) fail(503, 'Password reset needs Gmail sending (admin → Settings). Ask Claude to reset it through the hosting.');
-    if (!mail_ok('reset', false)) fail(429, 'Too many reset emails today. Please try again tomorrow, or ask Claude to reset the password through the hosting.');   // daily email limit (audit LAIN-05)
+    if (!mail_ok('reset', false) && !$known) fail(429, 'Too many reset emails today. Please try again tomorrow, or ask Claude to reset the password through the hosting.');   // daily email limit (audit LAIN-05)
     $tok = bin2hex(random_bytes(24));
     $s['reset_hash'] = hash('sha256', $tok); $s['reset_exp'] = time() + 1800;
     if (!ka_save_settings($s)) fail(500, 'Could not create a reset link right now. Please try again later.');

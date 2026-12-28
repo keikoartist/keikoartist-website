@@ -463,7 +463,7 @@ $('#loginForm').addEventListener('submit',async e=>{
   catch(err){$('#loginErr').textContent=err.message;}
 });
 $('#forgotBtn').onclick=async()=>{const b=$('#forgotBtn'),m=$('#forgotMsg');b.disabled=true;b.textContent='Sending…';$('#loginErr').textContent='';
-  try{await api({action:'reset_request'});
+  try{await api({action:'reset_request',device:store.get('ka_dev','')});
     m.textContent='✅ Reset link sent to your Gmail. Tap it to set a new password (valid 30 minutes). After that you log in with the new password and the code from Discord.';m.hidden=false;b.textContent='Send again';}
   catch(e){$('#loginErr').textContent=e.message;b.textContent='Forgot password?';}
   b.disabled=false;};
