@@ -11,6 +11,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       FTP_SERVER: ${{ secrets.FTP_SERVER }}
+      FTP_TLS_NAME: ${{ secrets.FTP_TLS_NAME }}   # optional: the name on the hosting's FTP certificate if it ever changes (default in tools/ftps.py)
     steps:
       - uses: actions/checkout@v5
 

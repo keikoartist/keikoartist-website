@@ -14,6 +14,9 @@ Env: FTP_SERVER, FTP_USERNAME, FTP_PASSWORD, FTP_DIR (default public_html/).
 """
 import ftplib, hashlib, io, json, os, posixpath, ssl, subprocess, sys, time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ftps   # noqa: E402  checked FTPS connection (tools/ftps.py)
+
 STATE = '.deploy-state.json'
 EXCLUDE_PREFIX = ('.github/', 'docs/', 'tools/')
 EXCLUDE_FILES = {'README.md', 'CLAUDE.md', '.gitignore', '.gitattributes'}
@@ -46,33 +49,19 @@ class Conn:
         self.ftp = None
         self.made = set()
 
-    tls = None   # None = not tried yet; afterwards 'verified' or 'unverified' (certificate name does not match the server name)
+    said = False
 
     def get(self):
-        # Security audit 11 + 23 Dec 2026: always encrypted FTP (FTPS), never plain FTP, so the password is never sent in clear text.
-        # The certificate is checked when it matches the server name; if it does not (hosting certificate for another name),
-        # the connection stays encrypted as before and the log says so (fix: put the server name from cPanel "FTP Accounts" in the FTP_SERVER secret).
+        # Security audit 11 + 23 + 28 Dec 2026 (LAIN-04): always encrypted FTP (FTPS) with a fully checked certificate
+        # (tools/ftps.py), never plain FTP and never an unchecked certificate, so the password cannot be read or caught on the way.
         if self.ftp is None:
-            last = None
-            for mode in (['verified', 'unverified'] if Conn.tls is None else [Conn.tls]):
-                try:
-                    ctx = ssl.create_default_context() if mode == 'verified' else None
-                    f = ftplib.FTP_TLS(timeout=90, context=ctx) if ctx else ftplib.FTP_TLS(timeout=90)
-                    f.connect(HOST, PORT)
-                    f.login(USER, PWD)
-                    f.prot_p()
-                    f.set_pasv(True)
-                    f.cwd(ROOT)
-                    f.nlst()   # checks that the encrypted data connection works too
-                    if Conn.tls is None:
-                        print('FTP: encrypted (FTPS), certificate ' + ('checked' if mode == 'verified' else 'NOT checked (name mismatch)'))
-                    Conn.tls = mode
-                    self.ftp = f
-                    return f
-                except ssl.SSLCertVerificationError as e:
-                    last = e
-                    continue
-            raise last or RuntimeError('FTPS connection failed')
+            f = ftps.connect(HOST, USER, PWD, PORT)
+            f.cwd(ROOT)
+            f.nlst()   # checks that the encrypted data connection works too
+            if not Conn.said:
+                print(f'FTP: encrypted (FTPS), certificate checked for {ftps.TLS_NAME}', flush=True)
+                Conn.said = True
+            self.ftp = f
         return self.ftp
 
     def drop(self):
@@ -88,6 +77,9 @@ class Conn:
                 return fn(self.get())
             except ftplib.error_perm:
                 raise
+            except ssl.SSLCertVerificationError as e:   # a wrong certificate does not get better by retrying
+                raise RuntimeError(f'certificate check failed for {ftps.TLS_NAME} ({e.verify_message}). If the hosting moved the account, '
+                                   'run ftp-cert-check.yml and set the FTP_TLS_NAME secret to the name it shows.') from None
             except Exception as e:
                 self.drop()
                 if i == tries - 1:
