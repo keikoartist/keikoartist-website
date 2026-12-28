@@ -574,12 +574,13 @@ function set_total(array $o, float $new): array {
   return $o;
 }
 /* Once, when the first_ok_at column is added: for older orders, the moment their USD payments first reached what the order asked at that
-   time (the plan share of the price before a change, or of the new price for payments made after the change). A Custom Inquiry is always
-   checked against its current price, so it is skipped. */
+   time. Orders whose price was changed are skipped (audit LAIN-13): only the last change is stored, so a payment made between two changes
+   cannot be judged; at worst admin shows "paid less than asked" on such an order and Keiko checks PayPal. A Custom Inquiry is always
+   checked against its current price, so it is skipped too. */
 function first_ok_fill(PDO $pdo): void {
   $pq = $pdo->prepare("SELECT amount, created FROM payments WHERE order_id = ? AND currency = 'USD' ORDER BY created, rowid");
   $up = $pdo->prepare('UPDATE orders SET first_ok_at = ? WHERE id = ?');
-  foreach ($pdo->query("SELECT id, kind, plan, total, lines, agreed_at FROM orders WHERE paid > 0 AND kind <> 'custom'")->fetchAll() as $o) {
+  foreach ($pdo->query("SELECT id, kind, plan, total, lines, agreed_at FROM orders WHERE paid > 0 AND kind <> 'custom' AND agreed_at = 0")->fetchAll() as $o) {
     $t = (float)$o['total']; $ag = (int)$o['agreed_at']; $sum = 0.0;
     $need0 = pay_amount(['kind' => $o['kind'], 'plan' => $o['plan'], 'total' => round($t - adj_of((string)$o['lines']), 2), 'paid' => 0]);
     $need1 = pay_amount(['kind' => $o['kind'], 'plan' => $o['plan'], 'total' => $t, 'paid' => 0]);
