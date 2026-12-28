@@ -36,6 +36,20 @@ def tracked_files():
                   and not posixpath.basename(f).startswith('.git') and os.path.isfile(f))
 
 
+# Upload order (28 Dec 2026): files that other PHP files include go first and pages last, so while a deploy runs
+# (or after one that stopped half way) no endpoint calls a function its include does not have yet and no page asks
+# for a script version that is not on the server yet.
+INCLUDES_FIRST = ('real-ip.php', 'mail-budget.php', 'chat-bot.php', 'order-pdf.php')
+
+
+def upload_order(f):
+    if f in INCLUDES_FIRST or f.startswith('lib/'):
+        return (0, f)
+    if f.endswith('.html'):
+        return (2, f)
+    return (1, f)
+
+
 def sha(path):
     h = hashlib.sha256()
     with open(path, 'rb') as fh:
@@ -120,7 +134,7 @@ def main():
         old = {}
     print(f'{len(files)} files in repo, {len(old)} in last deploy state', flush=True)
 
-    changed = [f for f in files if old.get(f) != local[f]]
+    changed = sorted((f for f in files if old.get(f) != local[f]), key=upload_order)
     removed = [f for f in old if f not in local]
     print(f'{len(changed)} to upload, {len(removed)} to delete', flush=True)
 
