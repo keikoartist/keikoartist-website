@@ -157,7 +157,7 @@ body.xmas header .logo{position:relative}
 .wgo{font-size:13px;font-weight:700;color:var(--pink-text);white-space:nowrap}
 @media (max-width:900px){.wgrid{grid-template-columns:repeat(2,1fr);gap:14px}}
 @media (max-width:560px){.wgrid{grid-template-columns:1fr}.wcard.wide{grid-column:auto}.wbody{grid-template-columns:1fr}.wgo{justify-self:start}}
-@media (max-width:560px){.wfilters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:6px -20px 10px;padding:2px 20px 6px;-webkit-overflow-scrolling:touch}.wfilters::-webkit-scrollbar{display:none}.wf{flex:none;font-size:13px;padding:8px 12px}}
+@media (max-width:560px){.wfilters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:6px -16px 10px;padding:2px 16px 6px;-webkit-overflow-scrolling:touch}.wfilters::-webkit-scrollbar{display:none}.wf{flex:none;font-size:13px;padding:8px 12px}}
 
 /* pricing cards */
 .pr-steps{list-style:none;padding:0;margin:18px 0 0;display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
@@ -184,7 +184,7 @@ body.xmas header .logo{position:relative}
 .pr-adds-l{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#9a5670;margin-right:2px}
 .pr-add{font-size:12.5px;background:#fff4f8;border:1px solid var(--line);border-radius:999px;padding:4px 10px;color:var(--ink)}.pr-add b{color:var(--pink-text)}
 @media (max-width:820px){.pr-steps{grid-template-columns:1fr 1fr}}
-@media (max-width:560px){.pr-steps{grid-template-columns:1fr}.pr-svc{padding:14px}.pr-thumb{width:56px;height:56px}.pr-jump{flex-wrap:nowrap;overflow-x:auto;margin:0 -20px 16px;padding:2px 20px 6px;scrollbar-width:none}.pr-jump .wf{flex:none}}
+@media (max-width:560px){.pr-steps{grid-template-columns:1fr}.pr-svc{padding:14px}.pr-thumb{width:56px;height:56px}.pr-jump{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px 16px;padding:2px 16px 6px;scrollbar-width:none}.pr-jump .wf{flex:none}}
 
 /* match the homepage design review (Nov 2026) */
 body.xmas header::after{height:2px!important;bottom:-2px!important}
