@@ -445,11 +445,19 @@ function chat_db(): PDO {
 function order_chat(array $o, bool $create): ?array {   // the chat of this order; null when there is none yet and $create is false
   global $SITE;
   $st = chat_db()->prepare('SELECT * FROM conversations WHERE order_id = ? ORDER BY created LIMIT 1'); $st->execute([(string)$o['id']]);
-  $r = $st->fetch(); if ($r || !$create) return $r ?: null;
+  $r = $st->fetch(); $st->closeCursor(); if (!$create) return $r ?: null;
+  if (!preg_match('/^[a-f0-9]{16}$/', (string)($o['view_key'] ?? ''))) {   // orders from before client keys: make one, so the client can open the chat on the order page
+    $o['view_key'] = bin2hex(random_bytes(8)); db()->prepare('UPDATE orders SET view_key = ? WHERE id = ?')->execute([$o['view_key'], $o['id']]);
+  }
+  if ($r) {   // a chat made before the order had its key links to the website chat: point it at the order page
+    $link = track_link($o, $SITE) . '#chat';
+    if ((string)($r['link'] ?? '') !== $link) { chat_db()->prepare('UPDATE conversations SET link = ? WHERE id = ?')->execute([$link, $r['id']]); $r['link'] = $link; }
+    return $r;
+  }
   $id = bin2hex(random_bytes(12)); $now = time();   // no visitor token: the client opens this chat only through the order page
   chat_db()->prepare('INSERT INTO conversations(id, token_hash, name, email, discord, page, created, updated, order_id, link) VALUES(?,?,?,?,?,?,?,?,?,?)')
     ->execute([$id, hash('sha256', random_bytes(32)), mb_substr(trim((string)$o['name']), 0, 60) ?: 'Client', (string)$o['email'], dc_user_of($o), 'Order ' . $o['id'], $now, $now, (string)$o['id'], track_link($o, $SITE) . '#chat']);
-  $st->execute([(string)$o['id']]); return $st->fetch() ?: null;
+  $st->execute([(string)$o['id']]); $r = $st->fetch(); $st->closeCursor(); return $r ?: null;
 }
 function order_chat_post(string $conv, string $sender, string $body, string $agent = ''): void {
   $now = time(); $c = chat_db();
@@ -1245,7 +1253,7 @@ if (($_GET['a'] ?? '') === 'omsg' && $_SERVER['REQUEST_METHOD'] === 'POST') {   
   if (!$o || !hash_equals((string)$o['view_key'], $k)) $nf();
   $back = 'order-api.php?a=track&id=' . rawurlencode($id) . '&k=' . $k;
   if ($o['status'] === 'cancelled' || ($o['kind'] ?? '') === 'shop') { header('Location: ' . $back); exit; }
-  $text = clean((string)($_POST['text'] ?? ''), 2000);
+  $text = clean(is_string($_POST['text'] ?? null) ? $_POST['text'] : '', 2000);
   if ($text === '') { header('Location: ' . $back . '&cm=empty#chat'); exit; }
   $now = time(); $dbo = db(); $dbo->prepare('DELETE FROM hits WHERE t < ?')->execute([$now - 86400]);
   $cnt = function (string $key, int $win) use ($dbo, $now) { $s2 = $dbo->prepare('SELECT COUNT(*) FROM hits WHERE k = ? AND t > ?'); $s2->execute([hash('sha256', $key), $now - $win]); return (int)$s2->fetchColumn(); };
@@ -1798,8 +1806,7 @@ switch ($action) {
   }
   case 'chat_open': {   // admin: "Chat with client" on the order page -> the order's chat in admin -> Chats (made on first use)
     $o = order_row((string)($in['id'] ?? ''));
-    if (!preg_match('/^[a-f0-9]{16}$/', (string)$o['view_key'])) { $o['view_key'] = bin2hex(random_bytes(8)); db()->prepare('UPDATE orders SET view_key = ? WHERE id = ?')->execute([$o['view_key'], $o['id']]); }
-    $cv = order_chat($o, true);
+    $cv = order_chat($o, true);   // also gives old orders their client key
     jout(200, ['conv' => (string)$cv['id']]);
   }
   case 'bill_next': {   // 3 payments: Keiko bills the next installment (2 of 3, 3 of 3); the client's pay link then asks for it
