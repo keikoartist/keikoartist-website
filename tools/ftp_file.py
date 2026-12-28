@@ -15,6 +15,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ftps   # noqa: E402  (tools/ftps.py)
 
 
+def missing(e):
+    """True only for a 550 that says the file is not there; any other 550 (no permission, ...) is a real error,
+    so htaccess.yml stops instead of building .htaccess from our block alone."""
+    t = str(e).lower()
+    return t.startswith('550') and any(w in t for w in ('no such file', 'not found', 'does not exist', "doesn't exist"))
+
+
 def main(argv):
     if len(argv) < 3 or argv[1] not in ('get', 'put', 'delete') or (argv[1] != 'delete' and len(argv) < 4):
         print(__doc__)
@@ -31,7 +38,7 @@ def main(argv):
             try:
                 f.retrbinary('RETR ' + name, data.append)
             except ftplib.error_perm as e:
-                if str(e).startswith('550'):
+                if missing(e):
                     return 2
                 raise
             with open(argv[3], 'wb') as out:
@@ -43,7 +50,7 @@ def main(argv):
             try:
                 f.delete(name)
             except ftplib.error_perm as e:
-                if str(e).startswith('550'):
+                if missing(e):
                     return 2
                 raise
         return 0
