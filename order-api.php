@@ -181,6 +181,14 @@ function prune_files(): void {   // reference files of finished orders are remov
 const DELIV_DAYS = 60;
 const DELIV_EXT  = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'mp4', 'mov', 'webm', 'zip', 'rar', '7z', 'psd', 'clip', 'pdf', 'moc3', 'txt'];
 function deliv_dir(string $id): string { return data_dir() . '/deliveries/' . $id; }
+function id_used(PDO $db, string $id): bool {   // an order ID is never given out again: a deleted order can leave its payments, review, prize-code claim, chat or files behind (audit P3)
+  foreach (['orders WHERE id', 'payments WHERE order_id', 'reviews WHERE order_id'] as $t) {
+    $st = $db->prepare("SELECT 1 FROM $t = ?"); $st->execute([$id]); $hit = $st->fetchColumn(); $st->closeCursor(); if ($hit) return true;
+  }
+  try { $st = $db->prepare('SELECT 1 FROM coupons_used WHERE order_id = ?'); $st->execute([$id]); $hit = $st->fetchColumn(); $st->closeCursor(); if ($hit) return true; } catch (Throwable $e) {}   // that table exists only after the first prize code
+  try { $st = chat_db()->prepare('SELECT 1 FROM conversations WHERE order_id = ?'); $st->execute([$id]); $hit = $st->fetchColumn(); $st->closeCursor(); if ($hit) return true; } catch (Throwable $e) {}
+  return is_dir(data_dir() . '/order-files/' . $id) || is_dir(deliv_dir($id));
+}
 function deliv_files(string $id): array {
   $out = []; $d = deliv_dir($id); if (!is_dir($d)) return $out;
   foreach (glob("$d/*") ?: [] as $f) if (is_file($f)) $out[] = ['name' => basename($f), 'size' => (int)filesize($f)];
@@ -1012,7 +1020,7 @@ if (($_GET['a'] ?? '') === 'shopbuy') {
   $total = round($total, 2);
   if (!empty($in['_dryrun'])) jout(200, ['dry_run' => true, 'total' => $total, 'lines' => $lines, 'missing' => $miss]);
   if ($miss) fail(503, 'Sorry, ' . implode(', ', array_map(function ($x) use ($items) { return $items[$x]['name']; }, $miss)) . ' is not available yet. Please remove it or try again later.');
-  $db = db(); do { $id = 'ASSET-' . date('md') . '-' . str_pad((string)random_int(0, 9999), 4, '0', STR_PAD_LEFT); $c = $db->prepare('SELECT 1 FROM orders WHERE id = ?'); $c->execute([$id]); } while ($c->fetchColumn());
+  $db = db(); do { $id = 'ASSET-' . date('md') . '-' . str_pad((string)random_int(0, 9999), 4, '0', STR_PAD_LEFT); } while (id_used($db, $id));
   $vkey = bin2hex(random_bytes(8)); $now = time();
   $names = implode(', ', array_map(function ($x) use ($items) { return $items[$x]['name']; }, $ids));
   $fields = ['Name' => $name, 'Email' => $email, 'Service' => 'VTuber assets', 'Assets' => $names, 'Asset IDs' => implode(',', $ids)];
@@ -1456,7 +1464,7 @@ if (($_GET['a'] ?? '') === 'submit') {
 
   $db = db();
   $slug = name_slug($name); $prefix = $slug !== '' ? $slug . '-' : ($kind === 'custom' ? 'INV-' : 'REQ-');   // order ID starts with the client's first name
-  do { $id = $prefix . date('md') . '-' . random_int(1000, 9999); $st = $db->prepare('SELECT 1 FROM orders WHERE id = ?'); $st->execute([$id]); } while ($st->fetchColumn());
+  do { $id = $prefix . date('md') . '-' . random_int(1000, 9999); } while (id_used($db, $id));
 
   // reference files
   $files = []; $report = []; $skippedNames = []; $dir = data_dir() . '/order-files/' . $id;
@@ -2072,6 +2080,8 @@ switch ($action) {
   }
   case 'delete': {
     $o = order_row((string)($in['id'] ?? ''));
+    try { $cdb = chat_db(); $cdb->prepare('DELETE FROM messages WHERE conv_id IN (SELECT id FROM conversations WHERE order_id = ?)')->execute([$o['id']]); $cdb->prepare('DELETE FROM conversations WHERE order_id = ?')->execute([$o['id']]); }
+    catch (Throwable $e) { error_log('order-api: delete chat ' . $e->getMessage()); fail(503, 'The order chat could not be deleted, so nothing was deleted. Please try again.'); }   // the chat goes first: if that fails, the order stays as it was (audit P3)
     $dir = data_dir() . '/order-files/' . $o['id'];
     if (is_dir($dir)) { foreach (glob("$dir/*") ?: [] as $f) @unlink($f); @rmdir($dir); }
     rrmdir(deliv_dir($o['id']));
@@ -2079,7 +2089,6 @@ switch ($action) {
     $db->prepare('DELETE FROM orders WHERE id = ?')->execute([$o['id']]);
     // personal data that belongs to this order goes too (security audit 11 Dec 2026); payment amounts stay for the books, without the payer's email
     foreach (['UPDATE payments SET payer = \'\' WHERE order_id = ?', 'DELETE FROM reviews WHERE order_id = ?'] as $q) { try { $db->prepare($q)->execute([$o['id']]); } catch (Throwable $e) {} }
-    try { $cdb = chat_db(); $cdb->prepare('DELETE FROM messages WHERE conv_id IN (SELECT id FROM conversations WHERE order_id = ?)')->execute([$o['id']]); $cdb->prepare('DELETE FROM conversations WHERE order_id = ?')->execute([$o['id']]); } catch (Throwable $e) {}
     $em = strtolower(trim((string)$o['email']));
     if ($em !== '' && !empty($in['all'])) {   // "delete everything about this client": only when no other order uses this email
       $st = $db->prepare('SELECT COUNT(*) FROM orders WHERE lower(email) = ?'); $st->execute([$em]);
