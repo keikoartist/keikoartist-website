@@ -74,7 +74,7 @@ function clean(string $v, int $max): string {
   return mb_substr($v, 0, $max);
 }
 require_once __DIR__ . '/real-ip.php';
-function client_ip(): string { return ka_real_ip(); }   // real visitor IP, also behind Cloudflare
+function client_ip(): string { return ka_ip_key(ka_real_ip()); }   // the visitor's connection for limits: real IP (also behind Cloudflare), an IPv6 /64 network counts as one
 require_once __DIR__ . '/mail-budget.php';
 function mail_ok(string $kind, bool $perIp = true): bool {   // daily email limit (security audit LAIN-05); Discord hears once a day when it is reached
   return ka_mail_budget(data_dir(), $kind, $perIp ? client_ip() : '', function (string $text) {
@@ -241,7 +241,7 @@ function make_token(array $cfg): string { $exp = (string)(time() + ADMIN_TTL); r
 /* admin activity log (who did what, when, from which IP), outside the public folder; kept small */
 function admin_log(string $act, string $detail = ''): void {
   $f = data_dir() . '/admin-log.txt';
-  $line = json_encode(['t' => time(), 'ip' => client_ip(), 'a' => mb_substr($act, 0, 40), 'd' => mb_substr($detail, 0, 120)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n";
+  $line = json_encode(['t' => time(), 'ip' => ka_real_ip(), 'a' => mb_substr($act, 0, 40), 'd' => mb_substr($detail, 0, 120)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n";
   if (@filesize($f) > 400000) { $old = @file($f) ?: []; @file_put_contents($f, implode('', array_slice($old, -1500)), LOCK_EX); }
   @file_put_contents($f, $line, FILE_APPEND | LOCK_EX); @chmod($f, 0600);
 }

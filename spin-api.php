@@ -21,7 +21,7 @@ if ($origin && strtolower((string)parse_url($origin, PHP_URL_HOST)) !== $host) o
 
 // rate limit: 2 spins per IP per day (audit 23 Dec 2026, was 3 per 10 min: repeated spins collected 10% codes; the wheel is one spin per visitor)
 require_once __DIR__ . '/real-ip.php';
-$ip = ka_real_ip();
+$ip = ka_ip_key(ka_real_ip());   // an IPv6 /64 network counts as one visitor for the spin limit
 $rl = sys_get_temp_dir() . '/ka_spin_' . md5($ip);
 $hits = array_filter(json_decode(@file_get_contents($rl) ?: '[]', true) ?: [], fn($t) => $t > time() - 86400);
 if (count($hits) >= 2) out(429, ['ok' => false, 'msg' => 'too many']);

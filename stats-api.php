@@ -19,7 +19,7 @@ if ($ua === '' || preg_match('/bot|crawl|spider|slurp|preview|lighthouse|headles
 
 require_once __DIR__ . '/real-ip.php';
 $ip = ka_real_ip();
-$rl = sys_get_temp_dir() . '/ka_stat_' . md5($ip);
+$rl = sys_get_temp_dir() . '/ka_stat_' . md5(ka_ip_key($ip));   // the request limit counts an IPv6 /64 network as one
 $hits = array_filter(json_decode(@file_get_contents($rl) ?: '[]', true) ?: [], fn($t) => $t > time() - 600);
 if (count($hits) >= 120) done(429);
 $hits[] = time(); @file_put_contents($rl, json_encode(array_values($hits)));

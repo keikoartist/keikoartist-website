@@ -14,6 +14,14 @@ function ka_ip_in(string $ip, string $cidr): bool {
   return (($a[$bytes] & $mask) === ($b[$bytes] & $mask));
 }
 
+/* The key of a connection for per-visitor limits: an IPv6 address counts per /64 network (one home or server can hold
+   millions of addresses, audit 24 Dec 2026); IPv4 (also IPv4 written as IPv6) stays as it is. */
+function ka_ip_key(string $ip): string {
+  $b = @inet_pton($ip);
+  if (!is_string($b) || strlen($b) !== 16 || strncmp($b, "\0\0\0\0\0\0\0\0\0\0\xff\xff", 12) === 0) return $ip;
+  return inet_ntop(substr($b, 0, 8) . str_repeat("\0", 8)) . '/64';
+}
+
 function ka_real_ip(): string {
   $remote = (string)($_SERVER['REMOTE_ADDR'] ?? '0');
   $cf = trim((string)($_SERVER['HTTP_CF_CONNECTING_IP'] ?? ''));
