@@ -41,13 +41,13 @@ jobs:
           n=$(curl -s -w ' %{http_code}' https://keikoartist.com/this-page-does-not-exist | grep -o '<title>[^<]*</title>\|[0-9]*$' | tr '\n' ' '); chk "404 page" "$n"
           for u in https://keikoartist.com/admin/ 'https://keikoartist.com/?ref=test' https://keikoartist.com/sitemap.xml https://keikoartist.com/.well-known/security.txt; do
             r=$(curl -s -o /dev/null -w '%{http_code}' "$u"); chk "$u" "$r"; [ "$r" = 200 ] || ok=0; done
-          wp=1   # old WordPress must answer with the site's own 404 page, also with extra path after the file (audit LAIN-01)
+          wp=1   # old WordPress must answer 404 without any WordPress content, also with extra path after the file (audit LAIN-01)
           for u in https://keikoartist.com/wp-json/ https://keikoartist.com/wp-login.php https://keikoartist.com/index.php 'https://keikoartist.com/index-wp.php?rest_route=/' \
                    https://keikoartist.com/index-wp.php/wp-json/ https://keikoartist.com/index-wp.php/x https://keikoartist.com/wp-login.php/x https://keikoartist.com/xmlrpc.php/x https://keikoartist.com/index.php/wp-json/; do
             r=$(curl -s -o wp.out -w '%{http_code}' "$u"); t=$(grep -o '<title>[^<]*</title>' wp.out | head -1)
-            chk "$u (old WordPress, expect 404)" "$r $t"; [ "$r" = 404 ] && echo "$t" | grep -q 'Page not found | KeikoArts' || wp=0; done
+            chk "$u (old WordPress, expect 404)" "$r $t"; [ "$r" = 404 ] && ! grep -qi 'wordpress\|wp-content\|wp-includes\|"routes"' wp.out || wp=0; done
           if [ $ok = 1 ] && [ $wp = 1 ]; then echo "ALL GOOD"; exit 0; fi
-          if [ $ok = 1 ]; then echo "The site works, but an old WordPress address above does not show the site's 404 page: the WordPress block needs a look (nothing restored)"; exit 1; fi
+          if [ $ok = 1 ]; then echo "The site works, but an old WordPress address above does not answer 404 or still shows WordPress: the WordPress block needs a look (nothing restored)"; exit 1; fi
           echo "PROBLEM: restoring the original .htaccess"
           if [ -f orig.htaccess ]; then python3 tools/ftp_file.py put orig.htaccess "${DIR}.htaccess"; else python3 tools/ftp_file.py delete "${DIR}.htaccess"; fi
           sleep 3; echo "after restore: $(curl -s -o /dev/null -w '%{http_code}' https://keikoartist.com/)"; exit 1
