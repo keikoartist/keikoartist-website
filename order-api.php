@@ -108,6 +108,9 @@ function db(): PDO {
   $pdo->exec('CREATE TABLE IF NOT EXISTS reviews(order_id TEXT PRIMARY KEY, name TEXT, stars INTEGER, text TEXT, service TEXT, created INTEGER, approved INTEGER DEFAULT 0)');   // verified reviews: only from a delivered order (tracking link)
   $pdo->exec('CREATE TABLE IF NOT EXISTS waitlist(email TEXT, svc TEXT, token TEXT, created INTEGER, notified INTEGER DEFAULT 0, PRIMARY KEY(email, svc))');   // "Notify me when slots open"
   $pdo->exec('CREATE TABLE IF NOT EXISTS ipn_log(id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER, ok INTEGER, note TEXT)');
+  if (!in_array('first_ok_at', $cols, true)) {   // when the PayPal check first found an order's payments enough (audit LAIN-12); older orders are filled once from their payments
+    try { $pdo->exec('ALTER TABLE orders ADD COLUMN first_ok_at INTEGER DEFAULT 0'); first_ok_fill($pdo); } catch (Throwable $e) {}
+  }
   return $pdo;
 }
 
@@ -536,6 +539,23 @@ function set_total(array $o, float $new): array {
   admin_log('price', $o['id'] . ' total ' . number_format($o['total'], 2, '.', ''));
   return $o;
 }
+/* Once, when the first_ok_at column is added: for older orders, the moment their USD payments first reached what the order asked at that
+   time (the plan share of the price before a change, or of the new price for payments made after the change). A Custom Inquiry is always
+   checked against its current price, so it is skipped. */
+function first_ok_fill(PDO $pdo): void {
+  $pq = $pdo->prepare("SELECT amount, created FROM payments WHERE order_id = ? AND currency = 'USD' ORDER BY created, rowid");
+  $up = $pdo->prepare('UPDATE orders SET first_ok_at = ? WHERE id = ?');
+  foreach ($pdo->query("SELECT id, kind, plan, total, lines, agreed_at FROM orders WHERE paid > 0 AND kind <> 'custom'")->fetchAll() as $o) {
+    $t = (float)$o['total']; $ag = (int)$o['agreed_at']; $sum = 0.0;
+    $need0 = pay_amount(['kind' => $o['kind'], 'plan' => $o['plan'], 'total' => round($t - adj_of((string)$o['lines']), 2), 'paid' => 0]);
+    $need1 = pay_amount(['kind' => $o['kind'], 'plan' => $o['plan'], 'total' => $t, 'paid' => 0]);
+    $pq->execute([$o['id']]);
+    foreach ($pq->fetchAll() as $p) {
+      $sum += (float)$p['amount']; $need = ($ag > 0 && (int)$p['created'] >= $ag) ? $need1 : $need0;
+      if ($need > 0 && $sum + 0.01 >= $need) { $up->execute([(int)$p['created'], $o['id']]); break; }
+    }
+  }
+}
 function adj_of(string $lines): float {   // the "Adjustment (final price agreed together)" amount in an order's lines (0 when the price was never changed)
   $a = 0.0;
   foreach ((json_decode($lines, true) ?: []) as $l) if (is_array($l) && ($l[0] ?? '') === ADJ_LINE) $a += (float)($l[1] ?? 0);
@@ -809,7 +829,8 @@ if (($_GET['a'] ?? '') === 'ipn') {
   $full = $cur === 'USD' && $paid + 0.01 >= $exp;
   $hold = $ps === 'Completed' && $full && ($o['kind'] ?? '') === 'custom' && !(int)($o['approved'] ?? 0);   // paid with a hand-made PayPal link before Keiko agreed the price
   $status = ($ps === 'Completed' && $o['status'] === 'new' && $full && !$hold) ? 'paid' : $o['status'];
-  $db->prepare('UPDATE orders SET paid = ?, status = ?, updated = ? WHERE id = ?')->execute([$paid, $status, time(), $id]);
+  $okNow = $ps === 'Completed' && $full && !$hold;   // the payments are enough for what the order asks right now: remembered once (admin "paid less than asked", audit LAIN-12)
+  $db->prepare('UPDATE orders SET paid = ?, status = ?, updated = ?, first_ok_at = CASE WHEN first_ok_at > 0 THEN first_ok_at ELSE ? END WHERE id = ?')->execute([$paid, $status, time(), $okNow ? time() : 0, $id]);
   $log(1, "$ps $amt $cur for $id ($txn)" . ($ps === 'Completed' && !$full ? " LOW, expected $exp" : '') . ($hold ? ' HELD (custom, price not agreed)' : ''));
   $hook = discord_hook($cfg);
   if ($hook) discord_post($hook, ['username' => 'KeikoArts Orders', 'allowed_mentions' => ['parse' => []], 'embeds' => [[
@@ -1671,7 +1692,7 @@ switch ($action) {
   case 'list': {
     $s = (string)($in['status'] ?? 'new');
     if (mt_rand(1, 5) === 1) { prune_files(); deliv_prune(); }
-    $sql = 'SELECT id, kind, status, name, email, discord, service, package, plan, total, due, paid, files, created, stage, approved, files_removed, fields, lines, agreed_at, (SELECT MIN(p.created) FROM payments p WHERE p.order_id = orders.id AND p.amount > 0) AS paid_first FROM orders';
+    $sql = 'SELECT id, kind, status, name, email, discord, service, package, plan, total, due, paid, files, created, stage, approved, files_removed, fields, lines, agreed_at, first_ok_at FROM orders';
     if ($s === 'open') { $st = db()->prepare("$sql WHERE status IN ('new','paid','in_progress') ORDER BY created DESC LIMIT 300"); $st->execute(); }
     elseif (in_array($s, STATUSES, true)) { $st = db()->prepare("$sql WHERE status = ? ORDER BY created DESC LIMIT 300"); $st->execute([$s]); }
     else { $st = db()->prepare("$sql ORDER BY created DESC LIMIT 300"); $st->execute(); }
@@ -1682,7 +1703,7 @@ switch ($action) {
       // board cards (like VGen): a picture when the client sent an image, the client's deadline and rush
       $r['img'] = !(int)$r['files_removed'] && (bool)array_filter($fl, function ($f) { return (bool)preg_match('#^image/(png|jpe?g|webp|gif)$#', (string)($f['type'] ?? '')); });
       $fd = json_decode((string)$r['fields'], true) ?: []; $dl = (string)($fd['Deadline'] ?? ''); $r['deadline'] = preg_match('/^\d{4}-\d{2}-\d{2}$/', $dl) ? $dl : '';
-      $r['rush'] = strpos((string)$r['lines'], 'Rush delivery') !== false; $r['approved'] = (int)$r['approved']; $r['adj'] = adj_of((string)$r['lines']); $r['agreed_at'] = (int)$r['agreed_at']; $r['paid_first'] = (int)$r['paid_first'];
+      $r['rush'] = strpos((string)$r['lines'], 'Rush delivery') !== false; $r['approved'] = (int)$r['approved']; $r['adj'] = adj_of((string)$r['lines']); $r['agreed_at'] = (int)$r['agreed_at']; $r['first_ok_at'] = (int)$r['first_ok_at'];
       unset($r['fields'], $r['lines'], $r['files_removed']);
       return $r; }, $st->fetchAll());
     $new = (int)db()->query("SELECT COUNT(*) FROM orders WHERE status = 'new'")->fetchColumn();
@@ -1699,7 +1720,7 @@ switch ($action) {
     $o['pay_link'] = pay_link($o, $SITE); $o['pay_now'] = pay_amount($o); $o['track_url'] = track_link($o, $SITE); $o['stages'] = STAGES; $o['stage_at'] = (int)($o['stage_at'] ?? 0);
     $rem = round((float)$o['total'] - (float)$o['paid'], 2);
     $o['remaining'] = max(0, $rem); $o['adj'] = adj_of((string)($o['lines'] ?? '')); $o['agreed_at'] = (int)($o['agreed_at'] ?? 0);
-    $pf = db()->prepare('SELECT COALESCE(MIN(created), 0) FROM payments WHERE order_id = ? AND amount > 0'); $pf->execute([$o['id']]); $o['paid_first'] = (int)$pf->fetchColumn();   // when the first PayPal payment came (admin "paid less than asked", audit LAIN-12)
+    $o['first_ok_at'] = (int)($o['first_ok_at'] ?? 0);   // when the PayPal check first found the payments enough (admin "paid less than asked", audit LAIN-12)
     $o['remaining_url'] = $rem > 0 && $o['paid'] > 0 ? paypal_link($rem, $o['id'], order_label($o) . ', remaining balance', $SITE) : '';
     unset($o['view_key']);
     $o['review'] = review_row((string)$o['id']);
