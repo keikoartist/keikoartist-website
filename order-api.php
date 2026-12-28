@@ -1670,7 +1670,7 @@ switch ($action) {
   case 'list': {
     $s = (string)($in['status'] ?? 'new');
     if (mt_rand(1, 5) === 1) { prune_files(); deliv_prune(); }
-    $sql = 'SELECT id, kind, status, name, email, discord, service, package, plan, total, due, paid, files, created, stage, approved, files_removed, fields, lines FROM orders';
+    $sql = 'SELECT id, kind, status, name, email, discord, service, package, plan, total, due, paid, files, created, stage, approved, files_removed, fields, lines, agreed_at, (SELECT MIN(p.created) FROM payments p WHERE p.order_id = orders.id AND p.amount > 0) AS paid_first FROM orders';
     if ($s === 'open') { $st = db()->prepare("$sql WHERE status IN ('new','paid','in_progress') ORDER BY created DESC LIMIT 300"); $st->execute(); }
     elseif (in_array($s, STATUSES, true)) { $st = db()->prepare("$sql WHERE status = ? ORDER BY created DESC LIMIT 300"); $st->execute([$s]); }
     else { $st = db()->prepare("$sql ORDER BY created DESC LIMIT 300"); $st->execute(); }
@@ -1681,7 +1681,7 @@ switch ($action) {
       // board cards (like VGen): a picture when the client sent an image, the client's deadline and rush
       $r['img'] = !(int)$r['files_removed'] && (bool)array_filter($fl, function ($f) { return (bool)preg_match('#^image/(png|jpe?g|webp|gif)$#', (string)($f['type'] ?? '')); });
       $fd = json_decode((string)$r['fields'], true) ?: []; $dl = (string)($fd['Deadline'] ?? ''); $r['deadline'] = preg_match('/^\d{4}-\d{2}-\d{2}$/', $dl) ? $dl : '';
-      $r['rush'] = strpos((string)$r['lines'], 'Rush delivery') !== false; $r['approved'] = (int)$r['approved']; $r['adj'] = adj_of((string)$r['lines']);
+      $r['rush'] = strpos((string)$r['lines'], 'Rush delivery') !== false; $r['approved'] = (int)$r['approved']; $r['adj'] = adj_of((string)$r['lines']); $r['agreed_at'] = (int)$r['agreed_at']; $r['paid_first'] = (int)$r['paid_first'];
       unset($r['fields'], $r['lines'], $r['files_removed']);
       return $r; }, $st->fetchAll());
     $new = (int)db()->query("SELECT COUNT(*) FROM orders WHERE status = 'new'")->fetchColumn();
@@ -1697,7 +1697,8 @@ switch ($action) {
     $o['pdf_url'] = pdf_link($o, $SITE);
     $o['pay_link'] = pay_link($o, $SITE); $o['pay_now'] = pay_amount($o); $o['track_url'] = track_link($o, $SITE); $o['stages'] = STAGES; $o['stage_at'] = (int)($o['stage_at'] ?? 0);
     $rem = round((float)$o['total'] - (float)$o['paid'], 2);
-    $o['remaining'] = max(0, $rem); $o['adj'] = adj_of((string)($o['lines'] ?? ''));
+    $o['remaining'] = max(0, $rem); $o['adj'] = adj_of((string)($o['lines'] ?? '')); $o['agreed_at'] = (int)($o['agreed_at'] ?? 0);
+    $pf = db()->prepare('SELECT COALESCE(MIN(created), 0) FROM payments WHERE order_id = ? AND amount > 0'); $pf->execute([$o['id']]); $o['paid_first'] = (int)$pf->fetchColumn();   // when the first PayPal payment came (admin "paid less than asked", audit LAIN-12)
     $o['remaining_url'] = $rem > 0 && $o['paid'] > 0 ? paypal_link($rem, $o['id'], order_label($o) . ', remaining balance', $SITE) : '';
     unset($o['view_key']);
     $o['review'] = review_row((string)$o['id']);
