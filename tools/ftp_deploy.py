@@ -16,6 +16,7 @@ import ftplib, hashlib, io, json, os, posixpath, ssl, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ftps   # noqa: E402  checked FTPS connection (tools/ftps.py)
+from ftp_file import missing   # noqa: E402  a 550 that says the file is not there
 
 STATE = '.deploy-state.json'
 EXCLUDE_PREFIX = ('.github/', 'docs/', 'tools/')
@@ -36,9 +37,11 @@ def tracked_files():
                   and not posixpath.basename(f).startswith('.git') and os.path.isfile(f))
 
 
-# Upload order (28 Dec 2026): files that other PHP files include go first and pages last, so while a deploy runs
-# (or after one that stopped half way) no endpoint calls a function its include does not have yet and no page asks
-# for a script version that is not on the server yet.
+# Upload order (28 Dec 2026): files that other PHP files include go first, then the other server files (endpoints,
+# data, images), then assets/ (app.js, site.css), pages last. So while a deploy runs (or after one that stopped half
+# way) no endpoint calls a function its include does not have yet, a new app.js never calls a server feature that is
+# not uploaded yet, and no page asks for a script version that is not on the server yet.
+# Include files may only ADD functions: renaming or moving one breaks the old endpoints until they are uploaded too.
 INCLUDES_FIRST = ('real-ip.php', 'mail-budget.php', 'chat-bot.php', 'order-pdf.php')
 
 
@@ -46,6 +49,8 @@ def upload_order(f):
     if f in INCLUDES_FIRST or f.startswith('lib/'):
         return (0, f)
     if f.endswith('.html'):
+        return (3, f)
+    if f.startswith('assets/'):
         return (2, f)
     return (1, f)
 
@@ -149,16 +154,21 @@ def main():
         c.do('upload ' + f, up)
         print(f'  [{n}/{len(changed)}] {f} ({os.path.getsize(f) // 1024} KB)', flush=True)
 
+    kept = {}   # deletions the server refused: kept in the state so the next deploy tries again instead of forgetting them
     for f in removed:
         try:
             c.do('delete ' + f, lambda ftp, f=f: ftp.delete(f))
             print('  deleted ' + f, flush=True)
         except ftplib.error_perm as e:
-            print(f'  (skip delete {f}: {str(e)[:60]})', flush=True)
+            if missing(e):
+                print(f'  (already gone: {f})', flush=True)
+            else:
+                kept[f] = old[f]
+                print(f'::warning::could not delete {f} on the server ({str(e)[:60]}); the next deploy tries again', flush=True)
 
     if changed or removed or not old:
         state = json.dumps({'note': 'written by tools/ftp_deploy.py', 'commit': os.environ.get('GITHUB_SHA', ''),
-                            'time': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'files': local},
+                            'time': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'files': {**kept, **local}},
                            indent=0, sort_keys=True).encode()
         c.do('write state', lambda ftp: ftp.storbinary('STOR ' + STATE, io.BytesIO(state)))
     c.drop()
