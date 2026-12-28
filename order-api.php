@@ -263,6 +263,7 @@ function save_settings(array $s): bool { $f = data_dir() . '/settings.json'; $ok
 function discord_hook(array $cfg): string { $h = (string)($cfg['discord_webhook'] ?? ''); if (!preg_match(HOOK_RE, $h)) $h = (string)(settings()['discord_webhook'] ?? ''); return preg_match(HOOK_RE, $h) ? $h : ''; }
 function discord_post(string $hook, array $payload): int {
   if (!function_exists('curl_init')) return 0;
+  if (!isset($payload['allowed_mentions'])) $payload['allowed_mentions'] = ['parse' => []];   // LAIN-06 (audit 24 Dec 2026): text from visitors (e.g. a review saying @everyone) never pings anyone
   $ch = curl_init($hook);
   curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($payload), CURLOPT_HTTPHEADER => ['Content-Type: application/json'], CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 6, CURLOPT_CONNECTTIMEOUT => 4]);
   curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
@@ -270,6 +271,7 @@ function discord_post(string $hook, array $payload): int {
 }
 function discord_post_files(string $hook, array $payload, array $files): int {
   if (!function_exists('curl_init') || !class_exists('CURLFile')) return 0;
+  if (!isset($payload['allowed_mentions'])) $payload['allowed_mentions'] = ['parse' => []];   // LAIN-06: never pings anyone
   $post = ['payload_json' => json_encode($payload)];
   foreach (array_values($files) as $i => $f) $post["files[$i]"] = new CURLFile($f['path'], $f['type'], $f['name']);
   $ch = curl_init($hook . '?wait=true');
