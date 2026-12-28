@@ -556,8 +556,7 @@ https://discord.gg/FbgWxMPjf
       const missing=[...upBad.map(f=>f.name),...(j.skipped_names||[])];
       const warn=[j.dry_run?'TEST MODE: nothing was saved or sent.':'',
         missing.length?`${missing.length} reference file(s) couldn't be uploaded (${missing.join(', ')}). Please email them to keikoarts22@gmail.com.`:''].filter(Boolean).join(' ');
-      const copy=(!j.dry_run&&!j.notified)?buildCopy(j.id,j.pay_url||'',j.date,j.files?j.files+' file(s) uploaded: see admin → Orders':''):null;
-      if(copy&&j.pdf_url)copy['Invoice PDF (send to client)']=j.pdf_url;
+      const copy=(!j.dry_run&&!j.notified)?buildCopy(j.id,j.pay_copy||'',j.date,j.files?j.files+' file(s) uploaded: see admin → Orders':''):null;
       if(copy&&j.emailed)delete copy._autoresponse;
       const lastInv={id:j.id,due:j.due,plan:j.plan,payUrl:j.pay_url||'',rows,emailed:!!j.emailed,warn,key:j.key||'',track:j.dry_run?'':(j.track_url||''),friend:j.dry_run?'':(j.friend_code||'')};
       if(copy){$('#sendBtn').textContent='Almost done…';await Promise.race([sendCopy(copy),new Promise(z=>setTimeout(z,9000))]);}   // the email to Keiko goes out before the page can be closed

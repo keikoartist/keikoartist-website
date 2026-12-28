@@ -512,6 +512,9 @@ function order_chat_html(array $o, string $flash): string {   // the "Messages" 
     . '<script>document.querySelectorAll(".cml time[data-t]").forEach(function(t){try{t.textContent=new Date(t.getAttribute("data-t")*1000).toLocaleString([],{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"})}catch(e){}});'
     . 'var L=document.querySelector(".cml");if(L)L.scrollTop=L.scrollHeight;</script>';
 }
+function pay_only_link(string $id, string $site): string {   // "pay" only, without the order key: for the FormSubmit backup copy, which goes through a third party (audit LAIN-11)
+  return $site . 'order-api.php?' . http_build_query(['a' => 'pay', 'id' => $id, 'p' => pay_sig("payonly|$id")]);
+}
 function pay_link(array $o, string $site, $total = null): string {
   $l = pdf_link($o, $site, $total);
   return $l === '' ? '' : str_replace('a=pdf', 'a=pay', $l);
@@ -745,12 +748,13 @@ if (($_GET['a'] ?? '') === 'pdf') {
 if (($_GET['a'] ?? '') === 'pay') {
   rate_limit('pay:' . client_ip(), 60, 3600);
   $nf = function () { http_response_code(404); page('Invoice not found', '<h1>Invoice not found</h1><p>Please check the link, or email me.</p>'); };
-  $id = (string)($_GET['id'] ?? ''); $k = (string)($_GET['k'] ?? '');
-  if (!preg_match(ORDER_ID_RE, $id) || !preg_match('/^[a-f0-9]{16}$/', $k)) $nf();
+  $id = (string)($_GET['id'] ?? ''); $k = (string)($_GET['k'] ?? ''); $po = (string)($_GET['p'] ?? '');
+  $payOnly = $k === '' && preg_match(ORDER_ID_RE, $id) && preg_match('/^[a-f0-9]{16}$/', $po) && hash_equals(pay_sig("payonly|$id"), $po);   // pay_only_link(): pays what the order asks now, opens nothing else
+  if (!preg_match(ORDER_ID_RE, $id) || (!$payOnly && !preg_match('/^[a-f0-9]{16}$/', $k))) $nf();
   $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch(); $st->closeCursor();
-  if (!$o || !hash_equals((string)$o['view_key'], $k)) $nf();
+  if (!$o || (!$payOnly && !hash_equals((string)$o['view_key'], $k)) || ($payOnly && ($o['kind'] ?? '') === 'shop')) $nf();
   $t = null;
-  if (isset($_GET['t'])) {
+  if (isset($_GET['t']) && !$payOnly) {
     $tv = (string)$_GET['t'];
     $sg = (string)($_GET['s'] ?? '');
     if (!preg_match('/^\d{1,6}\.\d{2}$/', $tv)) $nf();
@@ -1647,7 +1651,7 @@ if (($_GET['a'] ?? '') === 'submit') {
       . '<p><b>Next step:</b> ' . ($kind === 'custom' ? 'I check your idea and price within 6 hours (WIB). Once we agree, I email your invoice with a one-click PayPal link.' : 'Pay with the PayPal link in your email to secure your slot (card or PayPal balance).') . '</p><p class="muted">Want to chat on Discord? <a class="back" href="' . DISCORD_USER . '">Join my Discord server</a> and send your order ID.</p>', true);
   }
   jout(200, ['id' => $id, 'kind' => $kind, 'price' => $price, 'tax' => $tax, 'total' => $total, 'due' => $due, 'plan' => $plan,
-             'pay_url' => $payUrl, 'pdf_url' => pdf_link(['id' => $id, 'view_key' => $vkey], $SITE), 'track_url' => track_link(['id' => $id, 'view_key' => $vkey], $SITE), 'friend_code' => $myCode, 'date' => $dateStr, 'emailed' => $clientMailed, 'notified' => $mailed || $ownerSkip, 'files' => count($files), 'skipped_files' => $skipped, 'skipped_names' => $skippedNames, 'key' => $vkey]);
+             'pay_url' => $payUrl, 'pay_copy' => $payUrl !== '' ? pay_only_link($id, $SITE) : '', 'pdf_url' => pdf_link(['id' => $id, 'view_key' => $vkey], $SITE), 'track_url' => track_link(['id' => $id, 'view_key' => $vkey], $SITE), 'friend_code' => $myCode, 'date' => $dateStr, 'emailed' => $clientMailed, 'notified' => $mailed || $ownerSkip, 'files' => count($files), 'skipped_files' => $skipped, 'skipped_names' => $skippedNames, 'key' => $vkey]);
 }
 
 /* =================== public: download a delivered file (private link from the tracking page / delivery email) =================== */
