@@ -132,8 +132,9 @@ function rate_limit(string $key, int $max, int $window): void {
   $db = db(); $now = time();
   $db->prepare('DELETE FROM hits WHERE t < ?')->execute([$now - 86400]);
   $k = hash('sha256', $key);
-  $st = $db->prepare('SELECT COUNT(*) FROM hits WHERE k = ? AND t > ?'); $st->execute([$k, $now - $window]);
-  if ((int)$st->fetchColumn() >= $max) fail(429, 'Too many orders from your connection. Please wait a little or message me on Discord.');
+  $st = $db->prepare('SELECT COUNT(*) FROM hits WHERE k = ? AND t > ?'); $st->execute([$k, $now - $window]); $n = (int)$st->fetchColumn();
+  $st->closeCursor();   // a read left open turns the next write into "database is locked" when another request wrote meanwhile (audit LAIN-08): close it after a fetch
+  if ($n >= $max) fail(429, 'Too many orders from your connection. Please wait a little or message me on Discord.');
   $db->prepare('INSERT INTO hits(k,t) VALUES(?,?)')->execute([$k, $now]);
 }
 function rrmdir(string $d): void { if (!is_dir($d)) return; foreach (glob("$d/*") ?: [] as $f) is_dir($f) ? rrmdir($f) : @unlink($f); @rmdir($d); }
@@ -332,19 +333,19 @@ function name_code(PDO $d, string $slug): string {   // FRIEND-JESSICA, FRIEND-J
 }
 function stamp_code(string $email): string {   // the client's own friend code, made once per email: FRIEND-<first name> (owner, 4 Dec 2026)
   $e = strtolower(trim($email)); if (!filter_var($e, FILTER_VALIDATE_EMAIL)) return '';
-  $d = stamp_db(); $st = $d->prepare('SELECT code, named FROM stamp_codes WHERE email = ?'); $st->execute([$e]); $row = $st->fetch() ?: null; $c = $row ? (string)$row['code'] : '';
-  $nq = db()->prepare('SELECT name FROM orders WHERE lower(email) = ? ORDER BY created DESC LIMIT 1'); $nq->execute([$e]); $slug = name_slug((string)($nq->fetchColumn() ?: ''));
+  $d = stamp_db(); $st = $d->prepare('SELECT code, named FROM stamp_codes WHERE email = ?'); $st->execute([$e]); $row = $st->fetch() ?: null; $st->closeCursor(); $c = $row ? (string)$row['code'] : '';
+  $nq = db()->prepare('SELECT name FROM orders WHERE lower(email) = ? ORDER BY created DESC LIMIT 1'); $nq->execute([$e]); $slug = name_slug((string)($nq->fetchColumn() ?: '')); $nq->closeCursor();
   if ($c !== '' && (int)$row['named'] === 0 && $slug !== '') {   // older random code (FRIEND-WATB9): switch to the name, the old code keeps working as alias
     $nc = name_code($d, $slug);
     if ($nc !== '') { try { $d->prepare('UPDATE stamp_codes SET alias = code, code = ?, named = 1 WHERE email = ?')->execute([$nc, $e]); return $nc; } catch (Throwable $x) {} }
   }
   if ($c !== '') return $c;
-  if ($slug !== '' && ($nc = name_code($d, $slug)) !== '') { try { $d->prepare('INSERT INTO stamp_codes(email, code, created, named) VALUES(?,?,?,1)')->execute([$e, $nc, time()]); return $nc; } catch (Throwable $x) { $st->execute([$e]); $got = (string)($st->fetchColumn() ?: ''); if ($got !== '') return $got; } }
+  if ($slug !== '' && ($nc = name_code($d, $slug)) !== '') { try { $d->prepare('INSERT INTO stamp_codes(email, code, created, named) VALUES(?,?,?,1)')->execute([$e, $nc, time()]); return $nc; } catch (Throwable $x) { $st->execute([$e]); $got = (string)($st->fetchColumn() ?: ''); $st->closeCursor(); if ($got !== '') return $got; } }
   $abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   for ($i = 0; $i < 8; $i++) {
     $c = 'FRIEND-'; for ($j = 0; $j < 5; $j++) $c .= $abc[random_int(0, 31)];
     try { $d->prepare('INSERT INTO stamp_codes(email, code, created) VALUES(?,?,?)')->execute([$e, $c, time()]); return $c; }
-    catch (Throwable $x) { $st->execute([$e]); $got = (string)($st->fetchColumn() ?: ''); if ($got !== '') return $got; }
+    catch (Throwable $x) { $st->execute([$e]); $got = (string)($st->fetchColumn() ?: ''); $st->closeCursor(); if ($got !== '') return $got; }
   }
   return '';
 }
@@ -386,7 +387,7 @@ function stamp_update(array $cfg, array $emails, string $site): void {
       if ($c['earned'] <= $c['notified']) continue;
       stamp_db()->prepare('UPDATE stamp_codes SET notified = ? WHERE email = ?')->execute([$c['earned'], $e]);
       $sus = stamp_suspect($e);
-      $st = db()->prepare('SELECT name FROM orders WHERE lower(email) = ? ORDER BY created DESC LIMIT 1'); $st->execute([$e]); $nm = no_links((string)($st->fetchColumn() ?: '')) ?: 'there';
+      $st = db()->prepare('SELECT name FROM orders WHERE lower(email) = ? ORDER BY created DESC LIMIT 1'); $st->execute([$e]); $nm = no_links((string)($st->fetchColumn() ?: '')) ?: 'there'; $st->closeCursor();
       $hook = discord_hook($cfg);
       if ($hook) discord_post($hook, ['username' => 'KeikoArts Orders', 'allowed_mentions' => ['parse' => []], 'embeds' => [[
         'title' => '🎁 Stamp card full · free art earned', 'color' => 0xF2628F,
@@ -675,7 +676,7 @@ function require_admin(array $cfg, array $in): void {
 }
 function order_row(string $id): array {
   if (!preg_match(ORDER_ID_RE, $id)) fail(400, 'bad id');
-  $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch();
+  $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch(); $st->closeCursor();
   if (!$o) fail(404, 'not found');
   return $o;
 }
@@ -705,7 +706,7 @@ if (($_GET['a'] ?? '') === 'pdf') {
   $nf = function () { http_response_code(404); page('Invoice not found', '<h1>Invoice not found</h1><p>Please check the link, or email me.</p>'); };
   $id = (string)($_GET['id'] ?? ''); $k = (string)($_GET['k'] ?? '');
   if (!preg_match(ORDER_ID_RE, $id) || !preg_match('/^[a-f0-9]{16}$/', $k)) $nf();
-  $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch();
+  $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch(); $st->closeCursor();
   if (!$o || !hash_equals((string)$o['view_key'], $k)) $nf();
   $t = null;
   if (isset($_GET['t'])) {
@@ -728,7 +729,7 @@ if (($_GET['a'] ?? '') === 'pay') {
   $nf = function () { http_response_code(404); page('Invoice not found', '<h1>Invoice not found</h1><p>Please check the link, or email me.</p>'); };
   $id = (string)($_GET['id'] ?? ''); $k = (string)($_GET['k'] ?? '');
   if (!preg_match(ORDER_ID_RE, $id) || !preg_match('/^[a-f0-9]{16}$/', $k)) $nf();
-  $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch();
+  $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch(); $st->closeCursor();
   if (!$o || !hash_equals((string)$o['view_key'], $k)) $nf();
   $t = null;
   if (isset($_GET['t'])) {
@@ -809,14 +810,14 @@ if (($_GET['a'] ?? '') === 'ipn') {
   if ($res !== 'VERIFIED') { $log(0, "not verified by PayPal (HTTP $code " . substr($res, 0, 20) . ") $id $txn $ps"); http_response_code(200); exit; }
   $me = strtolower(PAYPAL_EMAIL);
   if (strtolower((string)($p['receiver_email'] ?? '')) !== $me && strtolower((string)($p['business'] ?? '')) !== $me) { $log(0, "payment to another receiver $id $txn"); http_response_code(200); exit; }
-  $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch();
+  $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch(); $st->closeCursor();
   if (!$o || $txn === '') { $log(0, "no matching order ($id) $txn $ps"); http_response_code(200); exit; }
   if (!in_array($ps, ['Completed', 'Refunded', 'Reversed', 'Canceled_Reversal'], true)) { $log(1, "status $ps for $id ($txn)"); http_response_code(200); exit; }
   $db = db(); $amt = round((float)($p['mc_gross'] ?? 0), 2); $cur = (string)($p['mc_currency'] ?? '');
   $ins = $db->prepare('INSERT OR IGNORE INTO payments(txn_id, order_id, amount, currency, payer, status, created) VALUES(?,?,?,?,?,?,?)');
   $ins->execute([$txn, $id, $amt, $cur, mb_substr((string)($p['payer_email'] ?? ''), 0, 120), $ps, time()]);
   if ($ins->rowCount() === 0) { $log(1, "duplicate notice $txn"); http_response_code(200); exit; }
-  $sum = $db->prepare("SELECT COALESCE(SUM(amount),0) FROM payments WHERE order_id = ? AND currency = 'USD'"); $sum->execute([$id]); $paid = round((float)$sum->fetchColumn(), 2);
+  $sum = $db->prepare("SELECT COALESCE(SUM(amount),0) FROM payments WHERE order_id = ? AND currency = 'USD'"); $sum->execute([$id]); $paid = round((float)$sum->fetchColumn(), 2); $sum->closeCursor();
   // how much was asked: the signed amount from our pay link, else what the order says is due now
   $exp = null; $cu = explode('|', (string)($p['custom'] ?? ''));
   $def = pay_amount(array_merge($o, ['paid' => 0]));   // first payment the order itself asks for (plan share)
@@ -1027,7 +1028,7 @@ if (($_GET['a'] ?? '') === 'sdl') {   // download one purchased asset (private l
   $nf = function () { http_response_code(404); page('Download not found', '<h1>Download not found</h1><p>Please check the link in your email, or message me on Discord with your order ID.</p>', true); };
   $id = (string)($_GET['id'] ?? ''); $k = (string)($_GET['k'] ?? ''); $sid = (string)($_GET['s'] ?? '');
   if (!preg_match(ORDER_ID_RE, $id) || !preg_match('/^[a-f0-9]{16}$/', $k) || !preg_match('/^[a-z0-9-]{2,40}$/', $sid)) $nf();
-  $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch();
+  $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch(); $st->closeCursor();
   if (!$o || !hash_equals((string)$o['view_key'], $k) || !in_array($sid, shop_ids($o), true)) $nf();
   if (!shop_paid($o)) page('Not paid yet', '<h1>Almost there ♡</h1><p>Your download unlocks as soon as PayPal confirms your payment (usually within a minute). <a class="back" href="' . h(track_link($o, $SITE)) . '">Back to your order</a></p>', true);
   $p = shop_file($sid); if (!is_file($p)) $nf();
@@ -1096,7 +1097,7 @@ if (($_GET['a'] ?? '') === 'notify') {
   if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 120) fail(400, 'Please check your email address.');
   $av = slot_avail(); if ($svc !== 'Any' && !array_key_exists($svc, $av)) $svc = 'Any';
   if (!empty($in['_dryrun'])) jout(200, ['saved' => false, 'dry_run' => true, 'svc' => $svc]);
-  $db = db(); $old = $db->prepare('SELECT * FROM waitlist WHERE email = ? AND svc = ?'); $old->execute([$email, $svc]); $row = $old->fetch();
+  $db = db(); $old = $db->prepare('SELECT * FROM waitlist WHERE email = ? AND svc = ?'); $old->execute([$email, $svc]); $row = $old->fetch(); $old->closeCursor();
   if ($row && !(int)$row['notified']) jout(200, ['saved' => true, 'svc' => $svc, 'again' => true]);
   $row = ['email' => $email, 'svc' => $svc, 'token' => bin2hex(random_bytes(12))];
   $db->prepare('INSERT OR REPLACE INTO waitlist(email, svc, token, created, notified) VALUES(?,?,?,?,0)')->execute([$email, $svc, $row['token'], time()]);
@@ -1133,8 +1134,8 @@ if (($_GET['a'] ?? '') === 'cartsave') {
   if (!$items) fail(400, 'Your cart could not be saved: prices changed. Please refresh the page, update your cart and try again.');
   $total = round($total * (1 + TAX_RATE), 2);
   $db = db();
-  $st = $db->prepare('SELECT COUNT(*) FROM carts WHERE email = ? AND created > ?'); $st->execute([$email, time() - 86400]);
-  if ((int)$st->fetchColumn() >= 3) fail(429, 'Your cart was already sent to this email today. Please check your inbox (and Spam).');
+  $st = $db->prepare('SELECT COUNT(*) FROM carts WHERE email = ? AND created > ?'); $st->execute([$email, time() - 86400]); $today = (int)$st->fetchColumn(); $st->closeCursor();
+  if ($today >= 3) fail(429, 'Your cart was already sent to this email today. Please check your inbox (and Spam).');
   if (!mail_ok('visitor')) fail(429, 'Sorry, the cart email cannot be sent right now. Your cart stays on this device; please try again tomorrow.');
   $c = ['token' => bin2hex(random_bytes(12)), 'email' => $email, 'items' => json_encode($items, JSON_UNESCAPED_UNICODE), 'total' => $total];
   $db->prepare('INSERT INTO carts(token, email, items, total, created) VALUES(?,?,?,?,?)')->execute([$c['token'], $email, $c['items'], $total, time()]);
@@ -1258,7 +1259,7 @@ if (($_GET['a'] ?? '') === 'review' && $_SERVER['REQUEST_METHOD'] === 'POST') {
   $id = (string)($_POST['id'] ?? ''); $k = (string)($_POST['k'] ?? '');
   $nf = function () { http_response_code(404); page('Order not found', '<h1>Order not found</h1><p>Please use the link in your email.</p>', true); };
   if (!preg_match(ORDER_ID_RE, $id) || !preg_match('/^[a-f0-9]{16}$/', $k)) $nf();
-  $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch();
+  $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch(); $st->closeCursor();
   if (!$o || !hash_equals((string)$o['view_key'], $k)) $nf();
   $back = 'order-api.php?a=track&id=' . rawurlencode($id) . '&k=' . $k;
   if (!review_open($o)) { header('Location: ' . $back); exit; }
@@ -1276,7 +1277,7 @@ if (($_GET['a'] ?? '') === 'omsg' && $_SERVER['REQUEST_METHOD'] === 'POST') {   
   $id = (string)($_POST['id'] ?? ''); $k = (string)($_POST['k'] ?? '');
   $nf = function () { http_response_code(404); page('Order not found', '<h1>Order not found</h1><p>Please use the link in your email.</p>', true); };
   if (!preg_match(ORDER_ID_RE, $id) || !preg_match('/^[a-f0-9]{16}$/', $k)) $nf();
-  $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch();
+  $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch(); $st->closeCursor();
   if (!$o || !hash_equals((string)$o['view_key'], $k)) $nf();
   $back = 'order-api.php?a=track&id=' . rawurlencode($id) . '&k=' . $k;
   if ($o['status'] === 'cancelled' || ($o['kind'] ?? '') === 'shop') { header('Location: ' . $back); exit; }
@@ -1310,7 +1311,7 @@ if (($_GET['a'] ?? '') === 'track') {
   $nf = function () { http_response_code(404); page('Order not found', '<h1>Order not found</h1><p>Please check the link in your email.</p>', true); };
   $id = (string)($_GET['id'] ?? ''); $k = (string)($_GET['k'] ?? '');
   if (!preg_match(ORDER_ID_RE, $id) || !preg_match('/^[a-f0-9]{16}$/', $k)) $nf();
-  $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch();
+  $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch(); $st->closeCursor();
   if (!$o || !hash_equals((string)$o['view_key'], $k)) $nf();
   if ($o['status'] === 'cancelled') page('Order cancelled', '<h1>This order was cancelled</h1><p class="muted">Order ' . h($id) . '</p><p>Questions? Message me on Discord or reply to my email.</p>', true);
   if (($o['kind'] ?? '') === 'shop') {   // asset purchase: pay button, then the downloads
@@ -1614,7 +1615,7 @@ if (($_GET['a'] ?? '') === 'submit') {
   }
   $db->prepare('UPDATE orders SET mailed = ? WHERE id = ?')->execute([$mailed ? 1 : 0, $id]);
   after_response(function () use ($cfg, $id) {
-    $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $row = $st->fetch();
+    $st = db()->prepare('SELECT * FROM orders WHERE id = ?'); $st->execute([$id]); $row = $st->fetch(); $st->closeCursor();
     if ($row) discord_order($cfg, $row);
   });
 
@@ -1637,7 +1638,7 @@ if (($_GET['a'] ?? '') === 'dl') {
   $nf = function () { http_response_code(404); page('File not found', '<h1>File not found</h1><p>This download link has expired or is wrong. Please message me on Discord and I will send your files again.</p>', true); };
   $id = (string)($_GET['id'] ?? ''); $k = (string)($_GET['k'] ?? ''); $f = (string)($_GET['f'] ?? '');
   if (!preg_match(ORDER_ID_RE, $id) || !preg_match('/^[a-f0-9]{16}$/', $k) || $f === '' || basename($f) !== $f) $nf();
-  $st = db()->prepare('SELECT id, view_key, status FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch();
+  $st = db()->prepare('SELECT id, view_key, status FROM orders WHERE id = ?'); $st->execute([$id]); $o = $st->fetch(); $st->closeCursor();
   if (!$o || !hash_equals((string)$o['view_key'], $k) || $o['status'] === 'cancelled') $nf();
   $p = deliv_dir($id) . '/' . $f; if (!is_file($p)) $nf();
   while (ob_get_level()) ob_end_clean();

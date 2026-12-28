@@ -86,8 +86,9 @@ function rate_limit(string $key, int $max, int $window): void {
   $db = db(); $now = time();
   $db->prepare('DELETE FROM hits WHERE t < ?')->execute([$now - 3600]);
   $k = hash('sha256', $key);
-  $st = $db->prepare('SELECT COUNT(*) FROM hits WHERE k = ? AND t > ?'); $st->execute([$k, $now - $window]);
-  if ((int)$st->fetchColumn() >= $max) fail(429, 'Too many messages, please wait a moment.');
+  $st = $db->prepare('SELECT COUNT(*) FROM hits WHERE k = ? AND t > ?'); $st->execute([$k, $now - $window]); $n = (int)$st->fetchColumn();
+  $st->closeCursor();   // a read left open turns the next write into "database is locked" when another request wrote meanwhile (audit LAIN-08): close it after a fetch
+  if ($n >= $max) fail(429, 'Too many messages, please wait a moment.');
   $db->prepare('INSERT INTO hits(k,t) VALUES(?,?)')->execute([$k, $now]);
 }
 function visitor_conv(array $in): array {
@@ -129,8 +130,8 @@ function bot_answer(string $convId, string $text, bool $first, string $email, st
   if ($ans === '') return;
   $db = db(); $now = time();
   if (!$first && strpos($ans, 'Got it! Keiko has your message') === 0) {   // the short "got it" at most once an hour per chat
-    $st = $db->prepare("SELECT MAX(created) FROM messages WHERE conv_id = ? AND sender = 'bot'"); $st->execute([$convId]);
-    if ($now - (int)$st->fetchColumn() < 3600) return;
+    $st = $db->prepare("SELECT MAX(created) FROM messages WHERE conv_id = ? AND sender = 'bot'"); $st->execute([$convId]); $last = (int)$st->fetchColumn(); $st->closeCursor();
+    if ($now - $last < 3600) return;
   }
   $db->prepare('INSERT INTO messages(conv_id, sender, agent, body, created) VALUES(?,?,?,?,?)')->execute([$convId, 'bot', 'Automatic reply', $ans, $now]);
   if ($first && $email !== '' && mail_ok('visitor')) {
@@ -284,8 +285,8 @@ switch ($action) {
        ->execute([$id, hash('sha256', $tok), $name, $email, $dc, clean((string)($in['page'] ?? ''), 200), $now, $now]);
     $db->prepare('INSERT INTO messages(conv_id, sender, body, created) VALUES(?,?,?,?)')->execute([$id, 'visitor', $text, $now]);
     $db->commit();
-    $st = $db->prepare('SELECT * FROM conversations WHERE id = ?'); $st->execute([$id]);
-    discord_ping($cfg, $st->fetch(), $text, true);
+    $st = $db->prepare('SELECT * FROM conversations WHERE id = ?'); $st->execute([$id]); $conv = $st->fetch(); $st->closeCursor();
+    discord_ping($cfg, $conv, $text, true);
     bot_answer($id, $text, true, $email, $name);
     out(200, ['id' => $id, 'token' => $tok, 'messages' => msgs($id, 0)]);
   }
@@ -298,8 +299,8 @@ switch ($action) {
     $db->prepare('INSERT INTO messages(conv_id, sender, body, created) VALUES(?,?,?,?)')->execute([$c['id'], 'visitor', $text, $now]);
     $db->prepare('UPDATE conversations SET updated = ?, unread_admin = unread_admin + 1, status = \'open\' WHERE id = ?')->execute([$now, $c['id']]);
     discord_ping($cfg, $c, $text, false);
-    $st = $db->prepare("SELECT COUNT(*) FROM messages WHERE conv_id = ? AND sender = 'admin'"); $st->execute([$c['id']]);
-    if ((int)$st->fetchColumn() === 0) bot_answer($c['id'], $text, false, '', '');   // until Keiko has replied herself, every message gets an automatic answer (short "got it" at most once an hour)
+    $st = $db->prepare("SELECT COUNT(*) FROM messages WHERE conv_id = ? AND sender = 'admin'"); $st->execute([$c['id']]); $keiko = (int)$st->fetchColumn(); $st->closeCursor();
+    if ($keiko === 0) bot_answer($c['id'], $text, false, '', '');   // until Keiko has replied herself, every message gets an automatic answer (short "got it" at most once an hour)
     out(200, ['messages' => msgs($c['id'], (int)($in['since'] ?? 0))]);
   }
   case 'contact': {   // visitor leaves (or changes) an email / Discord username so Keiko can reach them outside the website
@@ -312,7 +313,7 @@ switch ($action) {
     $now = time(); $db = db();
     $db->prepare('UPDATE conversations SET email = ?, discord = ?, updated = ?, unread_admin = unread_admin + 1 WHERE id = ?')->execute([$email ?: (string)$c['email'], $dc ?: (string)($c['discord'] ?? ''), $now, $c['id']]);
     $db->prepare('INSERT INTO messages(conv_id, sender, body, created) VALUES(?,?,?,?)')->execute([$c['id'], 'visitor', '📇 Contact: ' . implode(' · ', array_filter([$email ? "email $email" : '', $dc ? "Discord $dc" : ''])), $now]);
-    $st = $db->prepare('SELECT * FROM conversations WHERE id = ?'); $st->execute([$c['id']]); $c2 = $st->fetch(); $c2['last_ping'] = 0;
+    $st = $db->prepare('SELECT * FROM conversations WHERE id = ?'); $st->execute([$c['id']]); $c2 = $st->fetch(); $st->closeCursor(); $c2['last_ping'] = 0;
     discord_ping($cfg, $c2, '📇 Left contact details: ' . implode(' · ', array_filter([$email, $dc ? "Discord $dc" : ''])), false);
     out(200, ['email' => $c2['email'], 'discord' => $c2['discord'], 'messages' => msgs($c['id'], (int)($in['since'] ?? 0))]);
   }
@@ -332,7 +333,7 @@ switch ($action) {
     // AKS-05 (audit 24 Dec 2026): a device Keiko logged in from before has its own account-wide count, so wrong passwords from
     // other devices can no longer lock her out of the admin (they still lock out every unknown device after 30 in 15 minutes).
     $dev = (string)($in['device'] ?? ''); $devOk = known_device($dev);
-    $ga = hash('sha256', $devOk ? 'login:dev' : 'login:all'); $st->execute([$ga, $now - 900]); $gfail = (int)$st->fetchColumn();   // wrong passwords from every IP together (last 15 min)
+    $ga = hash('sha256', $devOk ? 'login:dev' : 'login:all'); $st->execute([$ga, $now - 900]); $gfail = (int)$st->fetchColumn(); $st->closeCursor();   // wrong passwords from every IP together (last 15 min)
     if ($gfail >= 30) fail(429, 'Too many wrong attempts on this account. Please wait 15 minutes and try again, or log in from a device you used before.');
     usleep(300000);
     if (!admin_pw_ok($cfg, trim((string)($in['password'] ?? '')))) {
@@ -443,7 +444,7 @@ switch ($action) {
     $db->prepare('INSERT INTO messages(conv_id, sender, agent, body, created) VALUES(?,?,?,?,?)')->execute([$id, 'admin', $agent, $text, $now]);
     $db->prepare('UPDATE conversations SET updated = ?, unread_visitor = unread_visitor + 1, unread_admin = 0, remind_n = 0 WHERE id = ?')->execute([$now, $id]);
     $emailed = false;
-    $st = $db->prepare('SELECT name, email, order_id, link FROM conversations WHERE id = ?'); $st->execute([$id]); $cv = $st->fetch();
+    $st = $db->prepare('SELECT name, email, order_id, link FROM conversations WHERE id = ?'); $st->execute([$id]); $cv = $st->fetch(); $st->closeCursor();
     $ordLink = $cv ? (string)($cv['link'] ?? '') : '';
     if ($cv && ($cv['email'] ?? '') !== '' && empty($in['no_email']) && ($cv['order_id'] ?? '') !== '' && preg_match('#^https?://[a-z0-9.:-]+/order-api\.php\?a=track&id=[A-Za-z0-9%-]+&k=[a-f0-9]{16}\#chat$#', $ordLink)) {   // order chat: the answer waits on the client's order page
       $nm = ka_safe_name((string)($cv['name'] ?? '')) ?: 'there'; $oid = (string)$cv['order_id'];
