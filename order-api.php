@@ -530,10 +530,16 @@ function set_total(array $o, float $new): array {
   if (abs($new - $base) >= 0.005) $lines[] = [ADJ_LINE, round($new - $base, 2)];
   $now = time();
   $o['lines'] = json_encode($lines, JSON_UNESCAPED_UNICODE); $o['total'] = round($new, 2); $o['agreed_at'] = $now;
+  if ((float)($o['tax'] ?? 0) > 0) $o['tax'] = round($o['total'] - $o['total'] / (1 + TAX_RATE), 2);   // the agreed total includes the 13% fee, so the stamp card counts the price before it
   $o['due'] = pay_amount(array_merge($o, ['paid' => 0]));
-  db()->prepare('UPDATE orders SET total = ?, due = ?, lines = ?, agreed_at = ?, updated = ? WHERE id = ?')->execute([$o['total'], $o['due'], $o['lines'], $now, $now, $o['id']]);
+  db()->prepare('UPDATE orders SET total = ?, tax = ?, due = ?, lines = ?, agreed_at = ?, updated = ? WHERE id = ?')->execute([$o['total'], (float)($o['tax'] ?? 0), $o['due'], $o['lines'], $now, $now, $o['id']]);
   admin_log('price', $o['id'] . ' total ' . number_format($o['total'], 2, '.', ''));
   return $o;
+}
+function adj_of(string $lines): float {   // the "Adjustment (final price agreed together)" amount in an order's lines (0 when the price was never changed)
+  $a = 0.0;
+  foreach ((json_decode($lines, true) ?: []) as $l) if (is_array($l) && ($l[0] ?? '') === ADJ_LINE) $a += (float)($l[1] ?? 0);
+  return round($a, 2);
 }
 /* Invoice lines from the order form, checked line by line against prices.json (the browser never sets a price).
    Returns [lines with server amounts, service names] or null when a line is unknown or its amount differs (old page or edited request). */
@@ -1675,7 +1681,7 @@ switch ($action) {
       // board cards (like VGen): a picture when the client sent an image, the client's deadline and rush
       $r['img'] = !(int)$r['files_removed'] && (bool)array_filter($fl, function ($f) { return (bool)preg_match('#^image/(png|jpe?g|webp|gif)$#', (string)($f['type'] ?? '')); });
       $fd = json_decode((string)$r['fields'], true) ?: []; $dl = (string)($fd['Deadline'] ?? ''); $r['deadline'] = preg_match('/^\d{4}-\d{2}-\d{2}$/', $dl) ? $dl : '';
-      $r['rush'] = strpos((string)$r['lines'], 'Rush delivery') !== false; $r['approved'] = (int)$r['approved'];
+      $r['rush'] = strpos((string)$r['lines'], 'Rush delivery') !== false; $r['approved'] = (int)$r['approved']; $r['adj'] = adj_of((string)$r['lines']);
       unset($r['fields'], $r['lines'], $r['files_removed']);
       return $r; }, $st->fetchAll());
     $new = (int)db()->query("SELECT COUNT(*) FROM orders WHERE status = 'new'")->fetchColumn();
@@ -1691,7 +1697,7 @@ switch ($action) {
     $o['pdf_url'] = pdf_link($o, $SITE);
     $o['pay_link'] = pay_link($o, $SITE); $o['pay_now'] = pay_amount($o); $o['track_url'] = track_link($o, $SITE); $o['stages'] = STAGES; $o['stage_at'] = (int)($o['stage_at'] ?? 0);
     $rem = round((float)$o['total'] - (float)$o['paid'], 2);
-    $o['remaining'] = max(0, $rem);
+    $o['remaining'] = max(0, $rem); $o['adj'] = adj_of((string)($o['lines'] ?? ''));
     $o['remaining_url'] = $rem > 0 && $o['paid'] > 0 ? paypal_link($rem, $o['id'], order_label($o) . ', remaining balance', $SITE) : '';
     unset($o['view_key']);
     $o['review'] = review_row((string)$o['id']);
