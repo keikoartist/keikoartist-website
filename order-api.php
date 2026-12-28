@@ -526,6 +526,17 @@ function inst_part(float $t): float { return $t > 0 ? ceil(round($t / 3 * 100, 6
    (column `billed` = how much has been asked so far). Returns [part number, amount to bill, new billed total] for the next part. */
 function inst_next(array $o): array {
   $t = round((float)$o['total'], 2); $paid = round((float)$o['paid'], 2); $p = inst_part($t);
+  if ((int)($o['agreed_at'] ?? 0) > 0) {   // the price was changed (set_total): count the parts by what Keiko billed and split what is left over the parts still to come, so the plan still ends in 3 payments (owner, 28 Dec 2026)
+    $b = round((float)($o['billed'] ?? 0), 2);
+    if ($b > 0.004) {
+      if ($b < $t - 0.004 && $paid + 0.01 < $b) return [2, round($b - $paid, 2), $b];   // installment 2 billed, not paid yet
+      return [3, max(0.0, round($t - $paid, 2)), $t];   // installment 2 paid (or 3 billed): the rest
+    }
+    if ($paid + 0.01 < 2 * $p && abs($paid - $p) >= 0.015) {   // the 1st part was paid at the old price: parts 2 and 3 share the rest
+      $target = min($t, round($paid + ceil(round(($t - $paid) / 2 * 100, 6)) / 100, 2));
+      return [2, max(0.0, round($target - $paid, 2)), $target];
+    }
+  }
   $done = $p > 0 ? (int)floor(($paid + 0.01) / $p) : 0; $n = min(3, $done + 1);
   $target = $n >= 3 ? $t : min($t, round($p * $n, 2));
   return [$n, max(0.0, round($target - $paid, 2)), $target];
@@ -554,10 +565,11 @@ function set_total(array $o, float $new): array {
   $base = round(array_sum(array_map(function ($l) { return is_array($l) ? (float)($l[1] ?? 0) : 0.0; }, $lines)), 2);
   if (abs($new - $base) >= 0.005) $lines[] = [ADJ_LINE, round($new - $base, 2)];
   $now = time();
+  if (is_3x($o) && (float)($o['billed'] ?? 0) > 0.004 && (float)$o['billed'] >= (float)$o['total'] - 0.004) $o['billed'] = round($new, 2);   // 3 payments, the last part already billed: the new price joins it (no 4th payment)
   $o['lines'] = json_encode($lines, JSON_UNESCAPED_UNICODE); $o['total'] = round($new, 2); $o['agreed_at'] = $now;
   if ((float)($o['tax'] ?? 0) > 0) $o['tax'] = round($o['total'] - $o['total'] / (1 + TAX_RATE), 2);   // the agreed total includes the 13% fee, so the stamp card counts the price before it
   $o['due'] = pay_amount(array_merge($o, ['paid' => 0]));
-  db()->prepare('UPDATE orders SET total = ?, tax = ?, due = ?, lines = ?, agreed_at = ?, updated = ? WHERE id = ?')->execute([$o['total'], (float)($o['tax'] ?? 0), $o['due'], $o['lines'], $now, $now, $o['id']]);
+  db()->prepare('UPDATE orders SET total = ?, tax = ?, due = ?, lines = ?, billed = ?, agreed_at = ?, updated = ? WHERE id = ?')->execute([$o['total'], (float)($o['tax'] ?? 0), $o['due'], $o['lines'], (float)($o['billed'] ?? 0), $now, $now, $o['id']]);
   admin_log('price', $o['id'] . ' total ' . number_format($o['total'], 2, '.', ''));
   return $o;
 }
