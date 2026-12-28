@@ -163,9 +163,9 @@ function send_reminders(array $cfg): int {
     $safe = fn($x) => str_replace(['@everyone', '@here'], ["@\u{200B}everyone", "@\u{200B}here"], (string)$x);
     $payload = ['username' => 'KeikoArts Chat', 'allowed_mentions' => ['parse' => []], 'embeds' => [[
       'title' => '⏰ Still unread: ' . $safe($c['name'] ?: 'Visitor') . " (waiting $wait)",
-      'description' => $safe(mb_substr((string)$c['last_msg'], 0, 400)),
+      'description' => dc_plain($safe(mb_substr((string)$c['last_msg'], 0, 400))),
       'color' => 0xC93A6A,
-      'fields' => array_values(array_filter([$c['email'] ? ['name' => 'Email', 'value' => $safe($c['email']), 'inline' => true] : null, !empty($c['discord']) ? ['name' => 'Discord', 'value' => $safe($c['discord']), 'inline' => true] : null])),
+      'fields' => array_values(array_filter([$c['email'] ? ['name' => 'Email', 'value' => dc_plain($safe($c['email'])), 'inline' => true] : null, !empty($c['discord']) ? ['name' => 'Discord', 'value' => dc_plain($safe($c['discord'])), 'inline' => true] : null])),
       'footer' => ['text' => 'Reminder ' . ((int)$c['remind_n'] + 1) . '/12 · reply at keikoartist.com/admin'],
     ]]];
     if ($hasHook) { $ch = curl_init($hook);
@@ -194,9 +194,9 @@ function discord_ping(array $cfg, array $c, string $text, bool $isNew): void {
   $safe = fn($s) => str_replace(['@everyone', '@here'], ["@\u{200B}everyone", "@\u{200B}here"], $s);
   $payload = ['username' => 'KeikoArts Chat', 'allowed_mentions' => ['parse' => []], 'embeds' => [[
     'title' => ($isNew ? '💬 New chat from ' : '💬 New message from ') . $safe($c['name'] ?: 'Visitor'),
-    'description' => $safe(mb_substr($text, 0, 500)),
+    'description' => dc_plain($safe(mb_substr($text, 0, 500))),
     'color' => 0xF2628F,
-    'fields' => array_values(array_filter([$c['email'] ? ['name' => 'Email', 'value' => $safe($c['email']), 'inline' => true] : null, !empty($c['discord']) ? ['name' => 'Discord', 'value' => $safe($c['discord']), 'inline' => true] : null])),
+    'fields' => array_values(array_filter([$c['email'] ? ['name' => 'Email', 'value' => dc_plain($safe($c['email'])), 'inline' => true] : null, !empty($c['discord']) ? ['name' => 'Discord', 'value' => dc_plain($safe($c['discord'])), 'inline' => true] : null])),
     'footer' => ['text' => 'Reply at keikoartist.com/admin'],
   ]]];
   $ch = curl_init($hook);
@@ -206,6 +206,7 @@ function discord_ping(array $cfg, array $c, string $text, bool $isNew): void {
 
 /* ---------- admin auth (stateless signed token, no PHP sessions needed) ---------- */
 /* visitor name for the greeting in emails: no links, short (emails go out from Keiko's Gmail) */
+function dc_plain(string $s): string { return str_replace(['\\', '[', ']'], ['\\\\', '\\[', '\\]'], $s); }   // visitor text in a Discord post: [text](link) shows as typed, never as a disguised link (audit P2); Discord hides the backslashes
 function ka_safe_name(string $s): string { return trim(mb_substr(trim(preg_replace('~(https?://|www\.)\S*|\S+\.(com|net|org|io|me|ly|xyz|ru|cn|co|info|link|click)\b\S*~i', '', $s) ?? ''), 0, 40)); }
 function ka_settings(): array { $j = json_decode((string)@file_get_contents(data_dir() . '/settings.json'), true); return is_array($j) ? $j : []; }
 function ka_save_settings(array $s): bool { $f = data_dir() . '/settings.json'; $ok = @file_put_contents($f, json_encode($s, JSON_UNESCAPED_SLASHES), LOCK_EX) !== false; @chmod($f, 0600); return $ok; }

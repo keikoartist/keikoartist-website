@@ -273,9 +273,19 @@ const HOOK_RE = '#^https://(?:ptb\.|canary\.)?(?:discord|discordapp)\.com/api/we
 function settings(): array { $j = json_decode((string)@file_get_contents(data_dir() . '/settings.json'), true); return is_array($j) ? $j : []; }
 function save_settings(array $s): bool { $f = data_dir() . '/settings.json'; $ok = @file_put_contents($f, json_encode($s, JSON_UNESCAPED_SLASHES)) !== false; @chmod($f, 0600); return $ok; }
 function discord_hook(array $cfg): string { $h = (string)($cfg['discord_webhook'] ?? ''); if (!preg_match(HOOK_RE, $h)) $h = (string)(settings()['discord_webhook'] ?? ''); return preg_match(HOOK_RE, $h) ? $h : ''; }
+function dc_plain(string $s): string { return str_replace(['\\', '[', ']'], ['\\\\', '\\[', '\\]'], $s); }   // Discord shows [text](link) as typed, never as a disguised link; it hides the escaping backslashes
+function dc_unmask(array $p): array {   // P2 (audit 24 Dec 2026): visitor text in a post (order details, names, chat, reviews) can never show a link under a made-up label
+  if (isset($p['content'])) $p['content'] = dc_plain((string)$p['content']);
+  foreach ($p['embeds'] ?? [] as $i => $em) {
+    if (isset($em['description'])) $p['embeds'][$i]['description'] = dc_plain((string)$em['description']);
+    foreach ($em['fields'] ?? [] as $j => $f) if (isset($f['value'])) $p['embeds'][$i]['fields'][$j]['value'] = dc_plain((string)$f['value']);
+  }
+  return $p;
+}
 function discord_post(string $hook, array $payload): int {
   if (!function_exists('curl_init')) return 0;
   if (!isset($payload['allowed_mentions'])) $payload['allowed_mentions'] = ['parse' => []];   // LAIN-06 (audit 24 Dec 2026): text from visitors (e.g. a review saying @everyone) never pings anyone
+  $payload = dc_unmask($payload);
   $ch = curl_init($hook);
   curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($payload), CURLOPT_HTTPHEADER => ['Content-Type: application/json'], CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 6, CURLOPT_CONNECTTIMEOUT => 4]);
   curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
@@ -284,7 +294,7 @@ function discord_post(string $hook, array $payload): int {
 function discord_post_files(string $hook, array $payload, array $files): int {
   if (!function_exists('curl_init') || !class_exists('CURLFile')) return 0;
   if (!isset($payload['allowed_mentions'])) $payload['allowed_mentions'] = ['parse' => []];   // LAIN-06: never pings anyone
-  $post = ['payload_json' => json_encode($payload)];
+  $post = ['payload_json' => json_encode(dc_unmask($payload))];
   foreach (array_values($files) as $i => $f) $post["files[$i]"] = new CURLFile($f['path'], $f['type'], $f['name']);
   $ch = curl_init($hook . '?wait=true');
   curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $post, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 60, CURLOPT_CONNECTTIMEOUT => 6]);
