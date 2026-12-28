@@ -1540,8 +1540,11 @@ if (($_GET['a'] ?? '') === 'submit') {
   foreach ($sum + $fields as $k => $v) $text .= "$k: $v\n";
   $text .= "\n$fileNote\nAdmin: {$SITE}admin/\n";
   if (smtp_cfg() && $bytes > 3 * 1048576) { $attach = []; $text .= "(Reference files: open the admin inbox.)\n"; }   // big files stay in the admin, so the order form answers quickly
-  $mailed = send_mail(OWNER_EMAIL, $titleTxt, $html, $text, $email, $attach);
-  if ($attach && !$mailed) $mailed = send_mail(OWNER_EMAIL, $titleTxt, $html, $text . "\n(Files were too big for email — see the admin inbox.)", $email);
+  $mailed = false;   // Keiko's own copy counts in the daily email limit too (audit LAIN-05); over it, Discord still gets the order and the page sends its backup copy
+  if (mail_ok('owner')) {
+    $mailed = send_mail(OWNER_EMAIL, $titleTxt, $html, $text, $email, $attach);
+    if ($attach && !$mailed) $mailed = send_mail(OWNER_EMAIL, $titleTxt, $html, $text . "\n(Files were too big for email — see the admin inbox.)", $email);
+  }
 
   // ---- confirmation / invoice email to the client ----
   $clientMailed = false;

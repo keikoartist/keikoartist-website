@@ -375,6 +375,7 @@ switch ($action) {
     rate_limit('reset:' . client_ip(), 3, 3600); rate_limit('reset:all', 8, 3600);
     $s = ka_settings(); $own = (string)($s['gmail_user'] ?? '');
     if ($own === '' || empty($s['gmail_pass'])) fail(503, 'Password reset needs Gmail sending (admin → Settings). Ask Claude to reset it through the hosting.');
+    if (!mail_ok('reset', false)) fail(429, 'Too many reset emails today. Please try again tomorrow, or ask Claude to reset the password through the hosting.');   // daily email limit (audit LAIN-05)
     $tok = bin2hex(random_bytes(24));
     $s['reset_hash'] = hash('sha256', $tok); $s['reset_exp'] = time() + 1800;
     if (!ka_save_settings($s)) fail(500, 'Could not create a reset link right now. Please try again later.');
