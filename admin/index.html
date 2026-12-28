@@ -731,8 +731,10 @@ async function openOrder(id){
   // money
   const mc=el('div','card');mc.appendChild(el('h3',null,'Payment'));const m=el('div','money');
   const box=(k,v)=>{const d=el('div');d.appendChild(el('small',null,k));d.appendChild(el('b',null,v));m.appendChild(d);};
-  if(o.kind==='custom'){box('Client price',usd(o.price));box('PayPal fee 13%',usd(o.tax));box('Total (pay upfront)',usd(o.total));}
-  else{box('Estimated total',usd(o.total));if(o.paid>0)box(o.paid>=o.total-0.004?'Paid':'Open now · '+(o.inst?(o.inst.open>0.004?'installment '+o.inst.next+' of 3':'next part not billed'):'remaining'),usd(o.paid>=o.total-0.004?o.paid:o.pay_now));else box('Due now · '+(o.plan||''),usd(o.due));}
+  const agreed=/Adjustment \(final price agreed together\)/.test(o.lines||'');   // Keiko sent an invoice with another total (saved on the order)
+  if(o.kind==='custom'&&agreed){box('Client price',usd(o.price));box('Agreed total (pay upfront)',usd(o.total));}
+  else if(o.kind==='custom'){box('Client price',usd(o.price));box('PayPal fee 13%',usd(o.tax));box('Total (pay upfront)',usd(o.total));}
+  else{box(agreed?'Agreed total':'Estimated total',usd(o.total));if(o.paid>0)box(o.paid>=o.total-0.004?'Paid':'Open now · '+(o.inst?(o.inst.open>0.004?'installment '+o.inst.next+' of 3':'next part not billed'):'remaining'),usd(o.paid>=o.total-0.004?o.paid:o.pay_now));else box('Due now · '+(o.plan||''),usd(o.due));}
   mc.appendChild(m);
   if(o.payments&&o.payments.length){const pl=el('div','pays');
     o.payments.forEach(p=>{const r=el('div',p.amount<0?'neg':null);r.appendChild(el('span',null,`${p.status==='Completed'?'💰':'↩️'} ${usd(p.amount)} ${p.currency!=='USD'?p.currency:''} · ${fmt(p.created)}`));r.appendChild(el('span',null,p.payer||''));pl.appendChild(r);});
