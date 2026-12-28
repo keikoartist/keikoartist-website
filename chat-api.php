@@ -325,8 +325,12 @@ switch ($action) {
     $k = 'login:' . client_ip(); $db = db(); $now = time();
     $st = $db->prepare('SELECT COUNT(*) FROM hits WHERE k = ? AND t > ?'); $st->execute([hash('sha256', $k), $now - 600]);
     if ((int)$st->fetchColumn() >= 10) fail(429, 'Too many wrong attempts. Please wait 10 minutes and try again.');
-    $ga = hash('sha256', 'login:all'); $st->execute([$ga, $now - 900]); $gfail = (int)$st->fetchColumn();   // wrong passwords from every IP together (last 15 min)
-    if ($gfail >= 30) fail(429, 'Too many wrong attempts on this account. Please wait 15 minutes and try again.');
+    // AKS-05 (audit 24 Dec 2026): a device Keiko logged in from before has its own account-wide count, so wrong passwords from
+    // other devices can no longer lock her out of the admin (they still lock out every unknown device after 30 in 15 minutes).
+    $dev = (string)($in['device'] ?? ''); $devOk = false;
+    if (preg_match('/^(\d{10})\.([a-f0-9]{64})$/', $dev, $dm) && (int)$dm[1] > $now) $devOk = hash_equals(hash_hmac('sha256', 'dev|' . $dm[1], admin_key($cfg)), $dm[2]);
+    $ga = hash('sha256', $devOk ? 'login:dev' : 'login:all'); $st->execute([$ga, $now - 900]); $gfail = (int)$st->fetchColumn();   // wrong passwords from every IP together (last 15 min)
+    if ($gfail >= 30) fail(429, 'Too many wrong attempts on this account. Please wait 15 minutes and try again, or log in from a device you used before.');
     usleep(300000);
     if (!admin_pw_ok($cfg, trim((string)($in['password'] ?? '')))) {
       $db->prepare('INSERT INTO hits(k,t) VALUES(?,?)')->execute([hash('sha256', $k), $now]);
@@ -343,8 +347,6 @@ switch ($action) {
     // 2FA (security audit 11 Dec 2026): a new device needs a 6-digit code; a checked device is remembered 30 days.
     // Audit 23 Dec 2026: the code goes to Discord (Gmail only when Discord does not accept it), so it never lands where the password-reset link goes (Gmail);
     // and when it cannot be sent at all the login is refused (recovery: fix the webhook / Gmail in keikoarts-data/settings.json via cPanel File Manager).
-    $dev = (string)($in['device'] ?? ''); $devOk = false;
-    if (preg_match('/^(\d{10})\.([a-f0-9]{64})$/', $dev, $dm) && (int)$dm[1] > $now) $devOk = hash_equals(hash_hmac('sha256', 'dev|' . $dm[1], admin_key($cfg)), $dm[2]);
     $hook = ka_hook($cfg); $ks = ka_settings(); $own = (string)($ks['gmail_user'] ?? '');
     $canSend = $hook !== '' || ($own !== '' && !empty($ks['gmail_pass']));
     if (!$devOk && $canSend) {
