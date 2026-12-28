@@ -101,7 +101,7 @@ function db(): PDO {
   $pdo->exec('CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created)');
   $pdo->exec('CREATE TABLE IF NOT EXISTS hits(k TEXT, t INTEGER)');
   $cols = array_column($pdo->query('PRAGMA table_info(orders)')->fetchAll(), 'name');
-  foreach (['approved' => 'INTEGER DEFAULT 0', 'paid' => 'REAL DEFAULT 0', 'view_key' => 'TEXT', 'files_removed' => 'INTEGER DEFAULT 0', 'lines' => 'TEXT', 'stage' => "TEXT DEFAULT ''", 'stage_note' => "TEXT DEFAULT ''", 'stage_at' => 'INTEGER DEFAULT 0', 'ref_email' => "TEXT DEFAULT ''", 'billed' => 'REAL DEFAULT 0', 'delivery' => "TEXT DEFAULT ''"] as $c => $t) if (!in_array($c, $cols, true)) $pdo->exec("ALTER TABLE orders ADD COLUMN $c $t");
+  foreach (['approved' => 'INTEGER DEFAULT 0', 'paid' => 'REAL DEFAULT 0', 'view_key' => 'TEXT', 'files_removed' => 'INTEGER DEFAULT 0', 'lines' => 'TEXT', 'stage' => "TEXT DEFAULT ''", 'stage_note' => "TEXT DEFAULT ''", 'stage_at' => 'INTEGER DEFAULT 0', 'ref_email' => "TEXT DEFAULT ''", 'billed' => 'REAL DEFAULT 0', 'delivery' => "TEXT DEFAULT ''", 'agreed_at' => 'INTEGER DEFAULT 0'] as $c => $t) if (!in_array($c, $cols, true)) $pdo->exec("ALTER TABLE orders ADD COLUMN $c $t");
   $pdo->exec('CREATE TABLE IF NOT EXISTS payments(txn_id TEXT PRIMARY KEY, order_id TEXT, amount REAL, currency TEXT, payer TEXT, status TEXT, created INTEGER)');
   $pdo->exec('CREATE INDEX IF NOT EXISTS idx_pay_order ON payments(order_id)');
   $pdo->exec('CREATE TABLE IF NOT EXISTS carts(token TEXT PRIMARY KEY, email TEXT, items TEXT, total REAL, created INTEGER, reminded INTEGER DEFAULT 0, done INTEGER DEFAULT 0)');
@@ -496,6 +496,28 @@ function pay_amount(array $o, $total = null): float {
   $k = ($o['kind'] ?? '') === 'custom' ? 1 : (strpos($plan, '50/50') !== false ? 0.5 : (preg_match('/3x|3×/iu', $plan) ? 1 / 3 : 1));
   return $t > 0 ? ceil(round($t * $k * 100, 6)) / 100 : 0.0;
 }
+/* Security audit DAT-09 (24 Dec 2026): the "Invoice total $" Keiko sends becomes the order's own total, so the order page, the pay link,
+   the PDF and the PayPal check all ask for that price (before, only the emailed link had it and the order page still asked the client's own price).
+   The invoice shows the difference as one adjustment line. */
+const ADJ_LINE = 'Adjustment (final price agreed together)';
+function set_total(array $o, float $new): array {
+  $lines = json_decode((string)($o['lines'] ?? ''), true);
+  if (!is_array($lines) || !$lines) {   // older orders: the same lines the PDF shows for them
+    $f = json_decode((string)($o['fields'] ?? ''), true) ?: [];
+    $lines = ($o['kind'] ?? '') === 'custom'
+      ? [['Custom commission (' . ($f['Usage'] ?? 'Personal') . ' use)', (float)($o['price'] ?? 0)], ['PayPal fee (13%)', (float)($o['tax'] ?? 0)]]
+      : [[trim(($o['service'] ?? '') . ' - ' . ($o['package'] ?? ''), ' -'), round((float)$o['total'], 2)]];
+  }
+  $lines = array_values(array_filter($lines, function ($l) { return !(is_array($l) && ($l[0] ?? '') === ADJ_LINE); }));
+  $base = round(array_sum(array_map(function ($l) { return is_array($l) ? (float)($l[1] ?? 0) : 0.0; }, $lines)), 2);
+  if (abs($new - $base) >= 0.005) $lines[] = [ADJ_LINE, round($new - $base, 2)];
+  $now = time();
+  $o['lines'] = json_encode($lines, JSON_UNESCAPED_UNICODE); $o['total'] = round($new, 2); $o['agreed_at'] = $now;
+  $o['due'] = pay_amount(array_merge($o, ['paid' => 0]));
+  db()->prepare('UPDATE orders SET total = ?, due = ?, lines = ?, agreed_at = ?, updated = ? WHERE id = ?')->execute([$o['total'], $o['due'], $o['lines'], $now, $now, $o['id']]);
+  admin_log('price', $o['id'] . ' total ' . number_format($o['total'], 2, '.', ''));
+  return $o;
+}
 /* Invoice lines from the order form, checked line by line against prices.json (the browser never sets a price).
    Returns [lines with server amounts, service names] or null when a line is unknown or its amount differs (old page or edited request). */
 function check_lines(array $in): ?array {
@@ -760,6 +782,7 @@ if (($_GET['a'] ?? '') === 'ipn') {
     elseif (hash_equals(substr(hash_hmac('sha256', "exp|$id|{$cu[0]}|{$cu[1]}", (string)$o['view_key']), 0, 16), $cu[2])) $exp = max((float)$cu[0] + (float)$cu[1], $def);   // old link: never below the order
   }
   if ($exp === null) $exp = $def;
+  if ((int)($o['agreed_at'] ?? 0) > 0 && $exp < $def - 0.004) $exp = $def;   // DAT-09: a link made before Keiko set the price (lower amount) never marks the order paid
   $full = $cur === 'USD' && $paid + 0.01 >= $exp;
   $hold = $ps === 'Completed' && $full && ($o['kind'] ?? '') === 'custom' && !(int)($o['approved'] ?? 0);   // paid with a hand-made PayPal link before Keiko agreed the price
   $status = ($ps === 'Completed' && $o['status'] === 'new' && $full && !$hold) ? 'paid' : $o['status'];
@@ -1680,8 +1703,10 @@ switch ($action) {
     if ($t !== null && ($t < 0 || $t > 100000)) fail(400, 'Please enter a total between $0 and $100,000.');
     if (!preg_match('/^[a-f0-9]{16}$/', (string)$o['view_key'])) { $o['view_key'] = bin2hex(random_bytes(8)); db()->prepare('UPDATE orders SET view_key = ? WHERE id = ?')->execute([$o['view_key'], $o['id']]); }
     $tt = $t !== null && abs($t - (float)$o['total']) >= 0.005 ? $t : null;
+    if ($tt !== null) $o = set_total($o, $tt);   // DAT-09: this invoice goes to the client, so its total is saved on the order
+    elseif (($o['kind'] ?? '') === 'custom' && !(int)($o['agreed_at'] ?? 0)) { db()->prepare('UPDATE orders SET agreed_at = ? WHERE id = ?')->execute([time(), $o['id']]); $o['agreed_at'] = time(); }   // price confirmed as it is
     if (($o['kind'] ?? '') === 'custom' && !(int)$o['approved']) db()->prepare('UPDATE orders SET approved = 1 WHERE id = ?')->execute([$o['id']]);   // Keiko is sending this invoice: the pay link works from now on
-    jout(200, ['url' => pdf_link($o, $SITE, $tt), 'pay' => pay_link($o, $SITE, $tt), 'pay_now' => pay_amount($o, $tt)]);
+    jout(200, ['url' => pdf_link($o, $SITE), 'pay' => pay_link($o, $SITE), 'pay_now' => pay_amount($o), 'total' => (float)$o['total']]);
   }
   case 'discord': {
     $o = order_row((string)($in['id'] ?? ''));
