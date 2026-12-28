@@ -118,6 +118,13 @@ function clean(string $v, int $max): string {
 }
 require_once __DIR__ . '/real-ip.php';
 function client_ip(): string { return ka_real_ip(); }   // real visitor IP, also behind Cloudflare
+require_once __DIR__ . '/mail-budget.php';
+function mail_ok(string $kind, bool $perIp = true): bool {   // daily email limit (security audit LAIN-05); Discord hears once a day when it is reached
+  return ka_mail_budget(data_dir(), $kind, $perIp ? client_ip() : '', function (string $text) {
+    global $cfg; $hook = discord_hook(is_array($cfg) ? $cfg : []);
+    if ($hook !== '') discord_post($hook, ['username' => 'KeikoArts', 'allowed_mentions' => ['parse' => []], 'content' => $text]);
+  });
+}
 function rate_limit(string $key, int $max, int $window): void {
   $db = db(); $now = time();
   $db->prepare('DELETE FROM hits WHERE t < ?')->execute([$now - 86400]);
@@ -1035,6 +1042,10 @@ function wait_check(string $site): int {   // notify waiting people for every se
   $in = implode(',', array_fill(0, count($opened), '?'));
   $st = $db->prepare("SELECT * FROM waitlist WHERE notified = 0 AND svc IN ($in) LIMIT 200"); $st->execute($opened);
   foreach ($st->fetchAll() as $r) {
+    if (!mail_ok('auto', false)) {   // daily email limit (LAIN-05): the others get their alert on a later day
+      $keep = $now; foreach ($opened as $k) if (isset($now[$k])) $keep[$k] = $prev[$k] ?? false;
+      $keep['_open'] = $prev['_open'] ?? false; @file_put_contents($f, json_encode($keep)); break;
+    }
     $db->prepare('UPDATE waitlist SET notified = ? WHERE email = ? AND svc = ?')->execute([time(), $r['email'], $r['svc']]);
     [$a, $b, $c] = wait_mail($r, $site, false); if (send_mail((string)$r['email'], $a, $b, $c, OWNER_EMAIL)) $n++;
   }
@@ -1054,7 +1065,7 @@ if (($_GET['a'] ?? '') === 'notify') {
   $db->prepare('INSERT OR REPLACE INTO waitlist(email, svc, token, created, notified) VALUES(?,?,?,?,0)')->execute([$email, $svc, $row['token'], time()]);
   $cnt = (int)$db->query('SELECT COUNT(*) FROM waitlist WHERE notified = 0')->fetchColumn();
   if ($hook = discord_hook($cfg)) discord_post($hook, ['content' => "🔔 Slot alert sign-up for **$svc** (waiting now: $cnt). They get one email when a slot opens: raise the number in SLOTS or open commissions."]);
-  [$a, $b, $c] = wait_mail($row, $SITE, true); $mailed = send_mail($email, $a, $b, $c, OWNER_EMAIL);
+  [$a, $b, $c] = wait_mail($row, $SITE, true); $mailed = mail_ok('visitor') && send_mail($email, $a, $b, $c, OWNER_EMAIL);
   jout(200, ['saved' => true, 'svc' => $svc, 'mailed' => $mailed]);
 }
 if (($_GET['a'] ?? '') === 'unwait') {
@@ -1087,6 +1098,7 @@ if (($_GET['a'] ?? '') === 'cartsave') {
   $db = db();
   $st = $db->prepare('SELECT COUNT(*) FROM carts WHERE email = ? AND created > ?'); $st->execute([$email, time() - 86400]);
   if ((int)$st->fetchColumn() >= 3) fail(429, 'Your cart was already sent to this email today. Please check your inbox (and Spam).');
+  if (!mail_ok('visitor')) fail(429, 'Sorry, the cart email cannot be sent right now. Your cart stays on this device; please try again tomorrow.');
   $c = ['token' => bin2hex(random_bytes(12)), 'email' => $email, 'items' => json_encode($items, JSON_UNESCAPED_UNICODE), 'total' => $total];
   $db->prepare('INSERT INTO carts(token, email, items, total, created) VALUES(?,?,?,?,?)')->execute([$c['token'], $email, $c['items'], $total, time()]);
   [$subj, $html, $text] = cart_mail_html($c, $SITE, false);
@@ -1112,6 +1124,7 @@ if (($_GET['a'] ?? '') === 'cartremind') {   // run every 15 minutes by chat-rem
   $db->prepare('DELETE FROM carts WHERE created < ?')->execute([$now - 14 * 86400]);
   $st = $db->prepare('SELECT * FROM carts WHERE reminded = 0 AND done = 0 AND created < ? AND created > ? LIMIT 10'); $st->execute([$now - 86400, $now - 3 * 86400]);
   foreach ($st->fetchAll() as $c) {
+    if (!mail_ok('auto', false)) break;   // daily email limit (LAIN-05): the rest are reminded on a later run
     $db->prepare('UPDATE carts SET reminded = 1 WHERE token = ?')->execute([$c['token']]);
     [$subj, $html, $text] = cart_mail_html($c, $SITE, true);
     if (send_mail((string)$c['email'], $subj, $html, $text, OWNER_EMAIL)) $n++;
@@ -1556,7 +1569,7 @@ if (($_GET['a'] ?? '') === 'submit') {
     }
     $body .= '<p>' . ($payUrl !== '' ? 'Your slot is secured as soon as the payment comes in, and I start working.' : 'Once we agree on the price, you get your invoice with a one-click PayPal link (card or PayPal balance).') . '</p><p>Want to chat on Discord? <a href="' . DISCORD_USER . '">Join my server</a> and send your order ID <b>' . h($id) . '</b>.</p><p>— Keiko, KeikoArts</p>';
     $txt .= ($payUrl !== '' ? "Your slot is secured as soon as the payment comes in, and I start working." : "Once we agree on the price, you get your invoice with a one-click PayPal link (card or PayPal balance).") . "\nWant to chat on Discord? Join my server and send your order ID $id:\n" . DISCORD_USER . "\n\n— Keiko, KeikoArts";
-    $clientMailed = send_mail($email, $subj, '<div style="font-family:Arial,sans-serif;color:#7a2846;font-size:14px">' . $body . '</div>', $txt, OWNER_EMAIL);
+    $clientMailed = mail_ok('order') && send_mail($email, $subj, '<div style="font-family:Arial,sans-serif;color:#7a2846;font-size:14px">' . $body . '</div>', $txt, OWNER_EMAIL);
   }
   $db->prepare('UPDATE orders SET mailed = ? WHERE id = ?')->execute([$mailed ? 1 : 0, $id]);
   after_response(function () use ($cfg, $id) {

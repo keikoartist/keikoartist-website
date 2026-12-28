@@ -75,6 +75,13 @@ function clean(string $v, int $max): string {
 }
 require_once __DIR__ . '/real-ip.php';
 function client_ip(): string { return ka_real_ip(); }   // real visitor IP, also behind Cloudflare
+require_once __DIR__ . '/mail-budget.php';
+function mail_ok(string $kind, bool $perIp = true): bool {   // daily email limit (security audit LAIN-05); Discord hears once a day when it is reached
+  return ka_mail_budget(data_dir(), $kind, $perIp ? client_ip() : '', function (string $text) {
+    global $cfg; $hook = ka_hook(is_array($cfg) ? $cfg : []);
+    if ($hook !== '') ka_post_json($hook, ['username' => 'KeikoArts Chat', 'allowed_mentions' => ['parse' => []], 'content' => $text]);
+  });
+}
 function rate_limit(string $key, int $max, int $window): void {
   $db = db(); $now = time();
   $db->prepare('DELETE FROM hits WHERE t < ?')->execute([$now - 3600]);
@@ -126,7 +133,7 @@ function bot_answer(string $convId, string $text, bool $first, string $email, st
     if ($now - (int)$st->fetchColumn() < 3600) return;
   }
   $db->prepare('INSERT INTO messages(conv_id, sender, agent, body, created) VALUES(?,?,?,?,?)')->execute([$convId, 'bot', 'Automatic reply', $ans, $now]);
-  if ($first && $email !== '') {
+  if ($first && $email !== '' && mail_ok('visitor')) {
     $nm = preg_match('/^Visitor [0-9A-F]{4}$/', $name) ? 'there' : (ka_safe_name($name) ?: 'there'); $link = 'https://keikoartist.com/#chat';
     @chat_mail($email, 'KeikoArts got your message',
       "Hi $nm,\n\nThanks for writing to KeikoArts! Here is an automatic answer while Keiko is away:\n\n$ans\n\nKeiko will reply personally, usually within 6 hours (WIB). Just reply to this email, or continue the chat on the website (same device): $link\n\nKeikoArts",
@@ -163,7 +170,7 @@ function send_reminders(array $cfg): int {
     if ($hasHook) { $ch = curl_init($hook);
       curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($payload), CURLOPT_HTTPHEADER => ['Content-Type: application/json'], CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 4]);
       curl_exec($ch); curl_close($ch); }
-    if ($ownerMail !== '') {
+    if ($ownerMail !== '' && mail_ok('remind', false)) {
       $who = (string)($c['name'] ?: 'Visitor'); $msg = mb_substr((string)$c['last_msg'], 0, 600);
       @chat_mail($ownerMail, "⏰ Unread chat: $who (waiting $wait)",
         "$who is still waiting for your reply on keikoartist.com ($wait).\n\nLast message:\n$msg\n\n" . ($c['email'] ? "Email: {$c['email']}\n" : '') . (!empty($c['discord']) ? "Discord: {$c['discord']}\n" : '') . "\nReply here: https://keikoartist.com/admin/\n\nReminder " . ((int)$c['remind_n'] + 1) . '/12',
