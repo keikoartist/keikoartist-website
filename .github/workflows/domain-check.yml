@@ -14,7 +14,15 @@ jobs:
           jq -r '"Status: " + (.status|join(", ")), (.events[]|"\(.eventAction): \(.eventDate)"), (.entities[]|select(.roles|index("registrar"))|"Registrar: " + (.vcardArray[1][]|select(.[0]=="fn")|.[3]))' d.json || cat d.json
       - name: Web certificate
         run: |
-          for h in keikoartist.com www.keikoartist.com; do
-            echo "== $h"
-            echo | timeout 20 openssl s_client -connect "$h:443" -servername "$h" 2>/dev/null | openssl x509 -noout -subject -issuer -dates -ext subjectAltName 2>/dev/null || echo "could not read the certificate"
-          done
+          python3 - <<'PY' || true
+          import socket, ssl
+          for h in ('keikoartist.com', 'www.keikoartist.com'):
+              try:
+                  ctx = ssl.create_default_context()
+                  with socket.create_connection((h, 443), timeout=20) as s, ctx.wrap_socket(s, server_hostname=h) as t:
+                      c = t.getpeercert()
+                  iss = dict(x[0] for x in c['issuer']); names = [v for k, v in c.get('subjectAltName', ()) if k == 'DNS']
+                  print(f"{h}: trusted, issuer {iss.get('organizationName', '?')} {iss.get('commonName', '')}, from {c['notBefore']} until {c['notAfter']}, names {', '.join(names)}")
+              except Exception as e:
+                  print(f'{h}: could not check the certificate: {type(e).__name__}: {e}')
+          PY
