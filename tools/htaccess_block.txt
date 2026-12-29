@@ -1,4 +1,10 @@
 # BEGIN KeikoArts SEO
+# PHP version for this site only (29 Dec 2026): CloudLinux alt-php 8.4 through LiteSpeed. cPanel's "Select PHP Version"
+# would change every site of the hosting account, so the version is chosen here. Undo: delete the 3 lines below and run
+# htaccess.yml (the site then runs the account default again, PHP 7.4). tools/php_probe.py tests a handler before switching.
+<IfModule mime_module>
+AddHandler application/x-httpd-alt-php84___lsphp .php
+</IfModule>
 # One address for every page: https://keikoartist.com (no www, no http, no /index.html)
 ErrorDocument 404 /404.html
 <IfModule mod_rewrite.c>
@@ -95,6 +101,9 @@ Header always set Strict-Transport-Security "max-age=31536000"
 Header always set X-Content-Type-Options "nosniff"
 Header always set X-Frame-Options "SAMEORIGIN"
 Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), usb=()"
+# PHP must not tell visitors its version (PHP 8.4, 29 Dec 2026)
+Header always unset X-Powered-By
+Header unset X-Powered-By
 Header always set Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'unsafe-inline' https://platform.twitter.com https://cdn.syndication.twimg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' https://formsubmit.co; frame-src https://platform.twitter.com https://syndication.twitter.com; frame-ancestors 'self'; base-uri 'self'; object-src 'none'"
 </IfModule>
 <Files ".deploy-state.json">

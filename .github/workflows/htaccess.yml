@@ -1,7 +1,7 @@
 name: Server redirects (.htaccess, manual)
 
 # Adds the "KeikoArts SEO" block (tools/htaccess_block.txt) to the top of the server's .htaccess:
-# http -> https, www -> non-www, /index.html -> /, custom 404 page, image caching.
+# PHP version of this site, http -> https, www -> non-www, /index.html -> /, custom 404 page, image caching.
 # Keeps a backup on the server (.htaccess.keiko-backup) and restores it automatically if the site breaks.
 # Files go over encrypted FTP with a checked certificate (tools/ftp_file.py + tools/ftps.py, security audit LAIN-04), never plain FTP.
 on:
@@ -34,6 +34,11 @@ jobs:
           chk(){ echo "$1 -> $2"; }
           h=$(curl -s -o /dev/null -w '%{http_code}' https://keikoartist.com/); chk "https://keikoartist.com/" "$h"; [ "$h" = 200 ] || ok=0
           p=$(curl -s -X POST -H 'Origin: https://keikoartist.com' 'https://keikoartist.com/order-api.php?a=ping'); chk "order-api ping" "$(echo "$p" | head -c 120)"; echo "$p" | grep -q '"ok":true' || ok=0
+          if grep -qi '^AddHandler .*php' tools/htaccess_block.txt; then   # the block picks the PHP version: PHP 8.1+ with SQLite, the data folder and a second endpoint must work
+            echo "$p" | grep -q '"php_supported":true' && echo "$p" | grep -q '"sqlite":true' && echo "$p" | grep -q '"data_writable":true' && chk "PHP version check" "ok" || { chk "PHP version check" "FAILED"; ok=0; }
+            c=$(curl -s -X POST -H 'Content-Type: application/json' -H 'Origin: https://keikoartist.com' --data '{"action":"me"}' https://keikoartist.com/chat-api.php || true); chk "chat-api" "$(echo "$c" | head -c 80)"; echo "$c" | grep -q 'login required' || ok=0
+            x=$(curl -s -D - -o /dev/null -X POST -H 'Origin: https://keikoartist.com' 'https://keikoartist.com/order-api.php?a=ping' | grep -i '^x-powered-by' | tr -d '\r' || true); chk "X-Powered-By header" "${x:-none}"
+          fi
           for u in http://keikoartist.com/ https://www.keikoartist.com/ http://www.keikoartist.com/live2d-rigging/ https://keikoartist.com/index.html https://keikoartist.com/custom-vtuber-model; do
             r=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$u"); chk "$u" "$r"; done
           f=$(curl -sL -o /dev/null -w '%{http_code} %{url_effective} (%{num_redirects} redirects)' --max-redirs 5 http://www.keikoartist.com/vtuber-pricing/); chk "final" "$f"
