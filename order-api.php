@@ -314,7 +314,7 @@ function coupon_lookup(string $code): array {
   $code = strtoupper(trim($code));
   if (!preg_match('/^XMAS-[A-Z2-9]{5}$/', $code)) return ['valid' => false, 'code' => $code];
   $prize = '';
-  foreach (@file(data_dir() . '/spins.csv', FILE_IGNORE_NEW_LINES) ?: [] as $row) { $c = str_getcsv($row); if (($c[1] ?? '') === $code) { $prize = (string)($c[2] ?? ''); break; } }
+  foreach (@file(data_dir() . '/spins.csv', FILE_IGNORE_NEW_LINES) ?: [] as $row) { $c = str_getcsv($row, ',', '"', '\\'); if (($c[1] ?? '') === $code) { $prize = (string)($c[2] ?? ''); break; } }
   if ($prize === '') return ['valid' => false, 'code' => $code];
   $db = db(); $db->exec('CREATE TABLE IF NOT EXISTS coupons_used(code TEXT PRIMARY KEY, order_id TEXT, used INTEGER)');
   $st = $db->prepare('SELECT order_id FROM coupons_used WHERE code = ?'); $st->execute([$code]); $used = (string)($st->fetchColumn() ?: '');
@@ -715,6 +715,109 @@ function order_row(string $id): array {
   return $o;
 }
 
+/* =================== backups (owner, 29 Dec 2026: back up keikoarts-data every week) =================== */
+// Once a day (WIB) the cartremind tick copies orders.sqlite and chat.sqlite (VACUUM INTO: a consistent copy while the site runs),
+// spins.csv and settings.json into keikoarts-data/backups/<date>/ (gzip; the last BACKUP_KEEP days are kept, outside the public folder).
+// Every BACKUP_MAIL_DAYS days the orders, chats and prize codes are emailed to Keiko's own Gmail (never settings.json: it holds the
+// passwords). The email is tried once a day: a failed one is tried again the next day and Discord hears about it.
+const BACKUP_KEEP = 14;
+const BACKUP_MAIL_DAYS = 7;
+const BACKUP_MAIL_MAX = 18 * 1048576;   // Gmail takes 25 MB per email and base64 adds a third
+function backup_state(): array { $j = json_decode((string)@file_get_contents(data_dir() . '/backups/state.json'), true); return is_array($j) ? $j : []; }
+function backup_save_state(array $s): void { @file_put_contents(data_dir() . '/backups/state.json', json_encode($s), LOCK_EX); }
+function backup_gz(string $src, string $dst): bool {   // gzip in 1 MB steps, so a big file never sits in memory
+  $in = @fopen($src, 'rb'); if (!$in) return false;
+  $out = @gzopen("$dst.part", 'wb6'); if (!$out) { fclose($in); return false; }
+  $ok = true;
+  while ($ok && !feof($in)) { $b = fread($in, 1048576); if ($b === false || ($b !== '' && gzwrite($out, $b) === false)) $ok = false; }
+  fclose($in); $ok = gzclose($out) && $ok;
+  if ($ok && @rename("$dst.part", $dst)) { @chmod($dst, 0600); return true; }
+  @unlink("$dst.part"); return false;
+}
+function backup_sqlite(string $src, string $dst): bool {   // consistent copy of a live SQLite database (WAL included), then gzip
+  if (!is_file($src)) return true;   // nothing saved yet, nothing to copy
+  $tmp = "$dst.tmp"; @unlink($tmp);
+  try {
+    $p = new PDO('sqlite:' . $src, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $p->exec('PRAGMA busy_timeout=4000');
+    $p->exec('VACUUM INTO ' . $p->quote($tmp));
+    $p = null;
+  } catch (Throwable $e) { @unlink($tmp); error_log('backup ' . basename($src) . ': ' . $e->getMessage()); return false; }
+  $ok = backup_gz($tmp, $dst); @unlink($tmp); return $ok;
+}
+function backup_make(string $day): array {   // today's copy in backups/<day>/, then old days are removed
+  $src = data_dir(); $root = "$src/backups"; $dir = "$root/$day";
+  if (!is_dir($dir) && !@mkdir($dir, 0700, true)) return ['ok' => false, 'err' => 'could not create the backup folder'];
+  $ok = backup_sqlite("$src/orders.sqlite", "$dir/orders.sqlite.gz");
+  $ok = backup_sqlite("$src/chat.sqlite", "$dir/chat.sqlite.gz") && $ok;
+  if (is_file("$src/spins.csv")) $ok = backup_gz("$src/spins.csv", "$dir/spins.csv.gz") && $ok;
+  if (is_file("$src/settings.json")) { $ok = @copy("$src/settings.json", "$dir/settings.json") && $ok; @chmod("$dir/settings.json", 0600); }   // stays on the server, never emailed
+  $days = array_values(array_filter(scandir($root) ?: [], function ($n) { return (bool)preg_match('/^\d{4}-\d{2}-\d{2}$/', $n); }));
+  sort($days);
+  foreach (array_slice($days, 0, max(0, count($days) - BACKUP_KEEP)) as $old) rrmdir("$root/$old");
+  $bytes = 0; foreach (glob("$dir/*.gz") ?: [] as $f) $bytes += (int)filesize($f);
+  return ['ok' => $ok, 'err' => $ok ? '' : 'a file could not be copied (see the PHP error log)', 'bytes' => $bytes];
+}
+function backup_counts(): string {   // "12 orders, 40 chats" for the email subject
+  $o = 0; $c = 0;
+  try { $o = (int)db()->query('SELECT COUNT(*) FROM orders')->fetchColumn(); } catch (Throwable $e) {}
+  try { if (is_file(data_dir() . '/chat.sqlite')) $c = (int)chat_db()->query('SELECT COUNT(*) FROM conversations')->fetchColumn(); } catch (Throwable $e) {}
+  return "$o order" . ($o === 1 ? '' : 's') . ", $c chat" . ($c === 1 ? '' : 's');
+}
+function backup_mail(string $day): array {   // the day's copy to Keiko's own Gmail
+  $c = smtp_cfg(); if (!$c) return ['ok' => false, 'err' => 'Gmail is not set up in admin Settings'];
+  $dir = data_dir() . "/backups/$day"; $att = []; $size = 0; $names = [];
+  foreach (['orders.sqlite.gz' => 'orders', 'chat.sqlite.gz' => 'website and order chats', 'spins.csv.gz' => 'Christmas wheel prize codes'] as $f => $what) {
+    if (!is_file("$dir/$f")) continue;
+    $size += (int)filesize("$dir/$f"); $n = "keikoarts-$day-$f";
+    $att[] = ['path' => "$dir/$f", 'type' => 'application/gzip', 'name' => $n]; $names[] = [$n, $what];
+  }
+  if (!$att) return ['ok' => false, 'err' => 'no backup files'];
+  $big = $size > BACKUP_MAIL_MAX; $mb = number_format($size / 1048576, 1);
+  $list = ''; $tl = '';
+  foreach ($names as [$n, $what]) { $list .= '<li><b>' . htmlspecialchars($n) . '</b>: ' . htmlspecialchars($what) . '</li>'; $tl .= "- $n: $what\n"; }
+  $keep = 'The server also keeps a copy of the last ' . BACKUP_KEEP . ' days (folder keikoarts-data/backups, outside the website). Passwords, App Passwords and webhook links are never emailed.';
+  $how = 'To restore: give these files to Claude Code, or unzip them and upload orders.sqlite / chat.sqlite into keikoarts-data with cPanel File Manager.';
+  $lead = $big ? "The backup is too big for one email ($mb MB), so nothing is attached: download the files from keikoarts-data/backups/$day with cPanel File Manager."
+               : 'Your automatic backup of keikoartist.com is attached. Keep this email: if the hosting ever loses its data, these files bring the orders back.';
+  $html = '<p>' . htmlspecialchars($lead) . '</p><ul>' . $list . '</ul><p>' . htmlspecialchars($keep) . '</p><p>' . htmlspecialchars($how) . '</p>';
+  $text = "$lead\n\n$tl\n$keep\n\n$how\n";
+  if (!mail_ok('remind', false)) return ['ok' => false, 'err' => 'the daily email limit is reached'];
+  $ok = send_mail($c[0], "KeikoArts backup $day (" . backup_counts() . ')', $html, $text, '', $big ? [] : $att);
+  return ['ok' => $ok, 'err' => $ok ? '' : (string)($GLOBALS['mail_err'] ?? 'Gmail did not accept the email')];
+}
+function backup_warn(string $text): void {
+  global $cfg; $hook = discord_hook(is_array($cfg) ? $cfg : []);
+  if ($hook !== '') discord_post($hook, ['username' => 'KeikoArts', 'allowed_mentions' => ['parse' => []], 'content' => $text]);
+}
+function backup_tick(bool $now = false): array {   // $now: admin "Email me a backup now" (a fresh copy, emailed at once)
+  $root = data_dir() . '/backups';
+  if (!is_dir($root) && !@mkdir($root, 0700, true)) return ['made' => false, 'err' => 'could not create the backup folder'];
+  $lk = @fopen("$root/.lock", 'c');
+  if (!$lk || !flock($lk, LOCK_EX | LOCK_NB)) { if ($lk) fclose($lk); return ['busy' => true]; }   // another request is making the copy
+  try {
+    $st = backup_state(); $day = date('Y-m-d'); $t = time(); $r = [];
+    if ($now) { $st['now_n'] = (($st['now_day'] ?? '') === $day ? (int)($st['now_n'] ?? 0) : 0) + 1; $st['now_day'] = $day; }   // admin presses a day (limit in backup_now)
+    if ($now || ($st['day'] ?? '') !== $day) {
+      $m = backup_make($day);
+      $st = array_merge($st, ['day' => $day, 'at' => $t, 'ok' => $m['ok'], 'bytes' => $m['bytes'] ?? 0, 'err' => $m['err']]);
+      $r['made'] = $m['ok']; if (!$m['ok']) $r['err'] = $m['err'];
+      if (!$m['ok'] && !$now && ($st['warned'] ?? '') !== $day) { $st['warned'] = $day; backup_warn('⚠️ The daily backup of the website data failed today: ' . $m['err'] . '. Orders still work; the next try is tomorrow.'); }
+    }
+    $due = $now || empty($st['mailed']) || $t - (int)$st['mailed'] >= BACKUP_MAIL_DAYS * 86400 - 3600;
+    if ($due && !empty($st['ok']) && ($now || ($st['mail_try'] ?? '') !== $day)) {
+      $st['mail_try'] = $day; backup_save_state($st);   // saved before sending: one try a day, never one every tick
+      $m = backup_mail($day);
+      if ($m['ok']) { $st['mailed'] = $t; $st['mail_err'] = ''; }
+      else { $st['mail_err'] = $m['err']; if (!$now) backup_warn('⚠️ The weekly backup email to your Gmail failed: ' . $m['err'] . '. The server still keeps daily copies; the email is tried again tomorrow.'); }
+      $r['mailed'] = $m['ok']; if (!$m['ok']) $r['mail_err'] = $m['err'];
+    }
+    backup_save_state($st);
+    return $r;
+  } finally { flock($lk, LOCK_UN); fclose($lk); }
+}
+
+
 try {
 /* =================== public: health check (upload limits) =================== */
 if (($_GET['a'] ?? '') === 'ping') {
@@ -723,6 +826,8 @@ if (($_GET['a'] ?? '') === 'ping') {
   jout(200, ['gd' => function_exists('imagecreatefromstring'), 'gd_webp' => function_exists('imagecreatefromwebp'),   // audit 23 Dec 2026: no PHP version or server limits in this public answer
              'pdf' => !empty($_GET['pdf']) ? (function () { try { $s = order_pdf(['id' => 'INV-0000-0000', 'kind' => 'custom', 'name' => 'Test Ünïcode 名前', 'discord' => 'test', 'email' => '', 'service' => 'Custom Inquiry', 'package' => '', 'plan' => 'Full payment', 'price' => 100, 'tax' => 13, 'total' => 113, 'due' => 113, 'created' => time(), 'files' => '[]', 'fields' => json_encode(['Details' => "Line one ♡ 🎀\nCafé – “quotes”", 'Usage' => 'Personal'])]); return substr($s, 0, 5) === '%PDF-' ? strlen($s) : 'bad output'; } catch (Throwable $e) { return 'error: ' . $e->getMessage(); } })() : null,
              'php_supported' => PHP_VERSION_ID >= 80100, 'sqlite' => in_array('sqlite', PDO::getAvailableDrivers(), true), 'data_writable' => is_writable(data_dir()),
+             'backup_ok' => (function () { $b = backup_state(); return !empty($b['ok']) && time() - (int)($b['at'] ?? 0) < 2 * 86400; })(),   // yes/no only: a copy in the last 2 days
+             'backup_mailed' => (function () { $b = backup_state(); return time() - (int)($b['mailed'] ?? 0) < (BACKUP_MAIL_DAYS + 1) * 86400; })(),
              'discord_set' => discord_hook($cfg) !== '',   // yes/no only, never the link
              'discord_reachable' => !empty($_GET['net']) ? (function () { rate_limit('net:' . client_ip(), 5, 3600); if (!function_exists('curl_init')) return 'no curl';
                  $ch = curl_init('https://discord.com/api/v10/gateway'); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 6, CURLOPT_CONNECTTIMEOUT => 4]);
@@ -1203,6 +1308,7 @@ if (($_GET['a'] ?? '') === 'cartremind') {   // run every 15 minutes by chat-rem
     if (send_mail((string)$c['email'], $subj, $html, $text, OWNER_EMAIL)) $n++;
   }
   $w = 0; try { $w = wait_check($SITE); } catch (Throwable $e) { error_log('waitlist: ' . $e->getMessage()); }
+  after_response(function () { try { backup_tick(); } catch (Throwable $e) { error_log('backup: ' . $e->getMessage()); } });   // daily copy + weekly email, after the answer
   jout(200, ['reminded' => $n, 'slot_alerts' => $w]);
 }
 
@@ -1819,12 +1925,12 @@ switch ($action) {
     $rows = db()->query('SELECT * FROM orders ORDER BY created DESC')->fetchAll();
     header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="keikoarts-orders-' . date('Y-m-d') . '.csv"');
     $out = fopen('php://output', 'w'); fwrite($out, "\xEF\xBB\xBF");
-    fputcsv($out, ['Order ID', 'Date', 'Status', 'Type', 'Name', 'Email', 'Social media', 'Service', 'Package', 'Add-ons', 'Usage', 'Payment plan', 'Total (USD)', 'Due first (USD)', 'Paid (USD)', 'Deadline', 'Details', 'Reference links', 'Files']);
+    fputcsv($out, ['Order ID', 'Date', 'Status', 'Type', 'Name', 'Email', 'Social media', 'Service', 'Package', 'Add-ons', 'Usage', 'Payment plan', 'Total (USD)', 'Due first (USD)', 'Paid (USD)', 'Deadline', 'Details', 'Reference links', 'Files'], ',', '"', '\\');
     foreach ($rows as $r) {
       $f = json_decode((string)$r['fields'], true) ?: [];
       fputcsv($out, [$r['id'], date('Y-m-d H:i', (int)$r['created']), $r['status'], $r['kind'], $r['name'], $r['email'], $r['discord'], $r['service'], $r['package'],
         $f['Add-ons'] ?? '', $f['Usage'] ?? '', $r['plan'], number_format((float)$r['total'], 2, '.', ''), number_format((float)$r['due'], 2, '.', ''), number_format((float)$r['paid'], 2, '.', ''),
-        $f['Deadline'] ?? '', $f['Details'] ?? '', $f['Reference links'] ?? '', count(json_decode((string)$r['files'], true) ?: [])]);
+        $f['Deadline'] ?? '', $f['Details'] ?? '', $f['Reference links'] ?? '', count(json_decode((string)$r['files'], true) ?: [])], ',', '"', '\\');
     }
     fclose($out); exit;
   }
@@ -2006,6 +2112,7 @@ switch ($action) {
     $mc = smtp_cfg();
     jout(200, ['discord_set' => $h !== '', 'discord_hint' => $h ? substr($h, 0, 40) . '…' . substr($h, -4) : '', 'from_config' => preg_match(HOOK_RE, (string)($cfg['discord_webhook'] ?? '')) === 1,
                'mail_set' => (bool)$mc, 'mail_user' => $mc ? $mc[0] : '',
+               'backup' => (function () { $b = backup_state(); return ['day' => (string)($b['day'] ?? ''), 'ok' => !empty($b['ok']), 'mailed' => (int)($b['mailed'] ?? 0), 'mail_err' => (string)($b['mail_err'] ?? ''), 'bytes' => (int)($b['bytes'] ?? 0), 'keep' => BACKUP_KEEP, 'every' => BACKUP_MAIL_DAYS]; })(),
                'promo_set' => preg_match(HOOK_RE, (string)(settings()['promo_webhook'] ?? '')) === 1, 'promo_last' => (int)(settings()['promo_last'] ?? 0),
                'dc_set' => (bool)dc_cfg(), 'dc_client_id' => (string)(settings()['dc_client_id'] ?? ''), 'dc_redirect' => dc_redirect_uri($SITE),
                'bot_set' => dc_bot() !== '', 'bot_name' => (string)(settings()['dc_bot_name'] ?? ''), 'bot_invite' => ($bi = (string)(settings()['dc_bot_id'] ?? '')) !== '' ? 'https://discord.com/oauth2/authorize?client_id=' . $bi . '&scope=bot&permissions=0' : '']);   // the App Password itself is never sent back
@@ -2097,6 +2204,17 @@ switch ($action) {
     $s = settings(); if ($h === '') unset($s['promo_webhook']); else $s['promo_webhook'] = $h;
     if (!save_settings($s)) fail(500, 'Could not save the setting on the server.');
     jout(200, ['promo_set' => $h !== '']);
+  }
+  case 'backup_now': {   // Settings → "Email me a backup now": a fresh copy, emailed at once (3 a day)
+    $b = backup_state(); $today = date('Y-m-d');
+    if (($b['now_day'] ?? '') === $today && (int)($b['now_n'] ?? 0) >= 3) fail(429, 'You already emailed 3 backups today. The automatic one still comes by itself.');
+    if (!smtp_cfg()) fail(400, 'Set up your Gmail first (✉️ Emails to clients), then try again.');
+    $r = backup_tick(true);
+    if (!empty($r['busy'])) fail(409, 'A backup is being made right now. Try again in a minute.');
+    if (empty($r['made'])) fail(500, 'The copy could not be made: ' . ($r['err'] ?? 'unknown error'));
+    if (empty($r['mailed'])) fail(502, 'The copy is saved on the server, but the email failed: ' . ($r['mail_err'] ?? 'unknown error'));
+    admin_log('backup_now');
+    jout(200, ['ok' => true, 'to' => smtp_cfg()[0]]);
   }
   case 'promo_now': { $r = promo_post(true); if (!$r['posted']) fail(400, 'Not posted: ' . $r['why']); jout(200, $r); }
   case 'settings_test': {
