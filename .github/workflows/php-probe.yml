@@ -1,0 +1,28 @@
+name: PHP version probe (manual, temporary test folder)
+
+# Finds out which newer PHP version the hosting can run for keikoartist.com only (security audit DEP-05: PHP 7.4 is end of life).
+# cPanel's "Select PHP Version" would change every site on the hosting account; a handler line in this site's own
+# .htaccess changes only this site. tools/php_probe.py puts a tiny test page per handler line into a new random folder,
+# opens each once, prints version, extensions, limits, data folder access and the connections to Gmail, Discord and
+# PayPal, then deletes the folder. It never changes the site's .htaccess or any other existing file and never prints
+# a password, a path or a setting value from the server.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      FTP_SERVER: ${{ secrets.FTP_SERVER }}
+      FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+      FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+      FTP_TLS_NAME: ${{ secrets.FTP_TLS_NAME }}
+      DIR: ${{ secrets.FTP_DIR || 'public_html/' }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Test PHP versions in a temporary folder
+        run: python3 tools/php_probe.py
