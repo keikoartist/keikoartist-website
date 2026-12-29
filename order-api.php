@@ -154,8 +154,12 @@ function mime_of(string $ext): string {
 }
 /* server-only key for pay links and PayPal amount checks (never the client's view_key, which the client holds) */
 function pay_secret(): string {
-  $s = settings(); $k = (string)($s['pay_secret'] ?? '');
-  if (!preg_match('/^[a-f0-9]{64}$/', $k)) { $k = bin2hex(random_bytes(32)); $s['pay_secret'] = $k; save_settings($s); }
+  $f = data_dir() . '/settings.json'; $raw = @file_get_contents($f);
+  $s = $raw === false ? null : json_decode($raw, true);   // an empty or broken file is NOT "no settings": it may be another request's write
+  if (is_array($s) && preg_match('/^[a-f0-9]{64}$/', (string)($s['pay_secret'] ?? ''))) return (string)$s['pay_secret'];
+  // no key yet: make one, but never write over a settings.json that could not be read (LAIN-14: that wiped every other setting)
+  if (!is_array($s)) { if (is_file($f)) fail(503, 'Please try again in a minute.'); $s = []; }
+  $k = bin2hex(random_bytes(32)); $s['pay_secret'] = $k; save_settings($s);
   return $k;
 }
 function pay_sig(string $msg): string { return substr(hash_hmac('sha256', $msg, pay_secret()), 0, 16); }
@@ -285,7 +289,13 @@ function send_mail(string $to, string $subject, string $html, string $text, stri
 }
 const HOOK_RE = '#^https://(?:ptb\.|canary\.)?(?:discord|discordapp)\.com/api/webhooks/\d+/[\w-]+$#';
 function settings(): array { $j = json_decode((string)@file_get_contents(data_dir() . '/settings.json'), true); return is_array($j) ? $j : []; }
-function save_settings(array $s): bool { $f = data_dir() . '/settings.json'; $ok = @file_put_contents($f, json_encode($s, JSON_UNESCAPED_SLASHES)) !== false; @chmod($f, 0600); return $ok; }
+function save_settings(array $s): bool {   // LAIN-14: written to a temporary file, then swapped in, so a request reading at the same moment gets the whole old or the whole new file, never an empty one
+  $j = json_encode($s, JSON_UNESCAPED_SLASHES); if (!is_string($j)) return false;
+  $f = data_dir() . '/settings.json'; $t = $f . '.' . bin2hex(random_bytes(6)) . '.tmp';
+  $ok = @file_put_contents($t, $j) === strlen($j); @chmod($t, 0600);
+  if (!$ok || !@rename($t, $f)) { @unlink($t); return false; }
+  return true;
+}
 function discord_hook(array $cfg): string { $h = (string)($cfg['discord_webhook'] ?? ''); if (!preg_match(HOOK_RE, $h)) $h = (string)(settings()['discord_webhook'] ?? ''); return preg_match(HOOK_RE, $h) ? $h : ''; }
 function dc_plain(string $s): string { return str_replace(['\\', '[', ']'], ['\\\\', '\\[', '\\]'], $s); }   // Discord shows [text](link) as typed, never as a disguised link; it hides the escaping backslashes
 function dc_unmask(array $p): array {   // P2 (audit 24 Dec 2026): visitor text in a post (order details, names, chat, reviews) can never show a link under a made-up label

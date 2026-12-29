@@ -209,7 +209,13 @@ function discord_ping(array $cfg, array $c, string $text, bool $isNew): void {
 function dc_plain(string $s): string { return str_replace(['\\', '[', ']'], ['\\\\', '\\[', '\\]'], $s); }   // visitor text in a Discord post: [text](link) shows as typed, never as a disguised link (audit P2); Discord hides the backslashes
 function ka_safe_name(string $s): string { return trim(mb_substr(trim(preg_replace('~(https?://|www\.)\S*|\S+\.(com|net|org|io|me|ly|xyz|ru|cn|co|info|link|click)\b\S*~i', '', $s) ?? ''), 0, 40)); }
 function ka_settings(): array { $j = json_decode((string)@file_get_contents(data_dir() . '/settings.json'), true); return is_array($j) ? $j : []; }
-function ka_save_settings(array $s): bool { $f = data_dir() . '/settings.json'; $ok = @file_put_contents($f, json_encode($s, JSON_UNESCAPED_SLASHES), LOCK_EX) !== false; @chmod($f, 0600); return $ok; }
+function ka_save_settings(array $s): bool {   // LAIN-14: temporary file + rename (same as save_settings() in order-api.php), never an empty settings.json while another request reads it
+  $j = json_encode($s, JSON_UNESCAPED_SLASHES); if (!is_string($j)) return false;
+  $f = data_dir() . '/settings.json'; $t = $f . '.' . bin2hex(random_bytes(6)) . '.tmp';
+  $ok = @file_put_contents($t, $j) === strlen($j); @chmod($t, 0600);
+  if (!$ok || !@rename($t, $f)) { @unlink($t); return false; }
+  return true;
+}
 /* the admin secret: a password set with "Forgot password?" (stored hashed in settings.json) wins over the one in keikoarts-config.php */
 function admin_pw(array $cfg): string { $h = (string)(ka_settings()['admin_pw_hash'] ?? ''); return $h !== '' ? $h : trim((string)($cfg['chat_admin_password'] ?? '')); }
 function admin_pw_ok(array $cfg, string $try): bool {
