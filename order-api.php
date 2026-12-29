@@ -154,11 +154,21 @@ function mime_of(string $ext): string {
 }
 /* server-only key for pay links and PayPal amount checks (never the client's view_key, which the client holds) */
 function pay_secret(): string {
-  $f = data_dir() . '/settings.json'; $raw = @file_get_contents($f);
-  $s = $raw === false ? null : json_decode($raw, true);   // an empty or broken file is NOT "no settings": it may be another request's write
+  $f = data_dir() . '/settings.json';
+  for ($i = 0; $i < 3; $i++) {   // a half-written file can only come from an old (non-atomic) writer during a deploy: read again before deciding
+    $raw = @file_get_contents($f); $s = $raw === false ? null : json_decode($raw, true);
+    if (is_array($s) || !is_file($f)) break;
+    usleep(200000);
+  }
   if (is_array($s) && preg_match('/^[a-f0-9]{64}$/', (string)($s['pay_secret'] ?? ''))) return (string)$s['pay_secret'];
-  // no key yet: make one, but never write over a settings.json that could not be read (LAIN-14: that wiped every other setting)
-  if (!is_array($s)) { if (is_file($f)) fail(503, 'Please try again in a minute.'); $s = []; }
+  if (!is_array($s)) {   // LAIN-14: never write over settings that could not be read; a broken file is kept next to the new one for a repair by hand
+    if (is_file($f) && ($raw === false || trim($raw) !== '')) {
+      $b = $f . '.broken-' . date('Ymd-His');
+      if (!@rename($f, $b)) fail(503, 'Please try again in a minute.');
+      error_log("settings.json could not be read, kept as $b");
+    }
+    $s = [];
+  }
   $k = bin2hex(random_bytes(32)); $s['pay_secret'] = $k; save_settings($s);
   return $k;
 }
