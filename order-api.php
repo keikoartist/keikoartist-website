@@ -752,11 +752,11 @@ function order_row(string $id): array {
 /* =================== backups (owner, 29 Dec 2026: back up keikoarts-data every week) =================== */
 // Once a day (WIB) the cartremind tick copies orders.sqlite and chat.sqlite (VACUUM INTO: a consistent copy while the site runs),
 // spins.csv and settings.json into keikoarts-data/backups/<date>/ (gzip; the last BACKUP_KEEP days are kept, outside the public folder).
-// Every BACKUP_MAIL_DAYS days the orders, chats and prize codes are emailed to Keiko's own Gmail (never settings.json: it holds the
-// passwords). The email is tried once a day: a failed one is tried again the next day and Discord hears about it.
+// Every BACKUP_MAIL_DAYS days a short status email goes to Keiko's own Gmail. No files are attached: client data never sits in an
+// inbox (owner, 29 Dec 2026, security audit DAT-05: "Tanpa lampiran"). The email is tried once a day: a failed one is tried again
+// the next day and Discord hears about it.
 const BACKUP_KEEP = 14;
 const BACKUP_MAIL_DAYS = 7;
-const BACKUP_MAIL_MAX = 18 * 1048576;   // Gmail takes 25 MB per email and base64 adds a third
 function backup_state(): array { $j = json_decode((string)@file_get_contents(data_dir() . '/backups/state.json'), true); return is_array($j) ? $j : []; }
 function backup_save_state(array $s): void { @file_put_contents(data_dir() . '/backups/state.json', json_encode($s), LOCK_EX); }
 function backup_gz(string $src, string $dst): bool {   // gzip in 1 MB steps, so a big file never sits in memory
@@ -798,33 +798,30 @@ function backup_counts(): string {   // "12 orders, 40 chats" for the email subj
   try { if (is_file(data_dir() . '/chat.sqlite')) $c = (int)chat_db()->query('SELECT COUNT(*) FROM conversations')->fetchColumn(); } catch (Throwable $e) {}
   return "$o order" . ($o === 1 ? '' : 's') . ", $c chat" . ($c === 1 ? '' : 's');
 }
-function backup_mail(string $day): array {   // the day's copy to Keiko's own Gmail
+function backup_mail(string $day): array {   // a short status email to Keiko's own Gmail; the files stay on the server (DAT-05)
   $c = smtp_cfg(); if (!$c) return ['ok' => false, 'err' => 'Gmail is not set up in admin Settings'];
-  $dir = data_dir() . "/backups/$day"; $att = []; $size = 0; $names = [];
+  $dir = data_dir() . "/backups/$day"; $size = 0; $list = ''; $tl = '';
   foreach (['orders.sqlite.gz' => 'orders', 'chat.sqlite.gz' => 'website and order chats', 'spins.csv.gz' => 'Christmas wheel prize codes'] as $f => $what) {
     if (!is_file("$dir/$f")) continue;
-    $size += (int)filesize("$dir/$f"); $n = "keikoarts-$day-$f";
-    $att[] = ['path' => "$dir/$f", 'type' => 'application/gzip', 'name' => $n]; $names[] = [$n, $what];
+    $size += (int)filesize("$dir/$f");
+    $list .= '<li><b>' . htmlspecialchars($f) . '</b>: ' . htmlspecialchars($what) . '</li>'; $tl .= "- $f: $what\n";
   }
-  if (!$att) return ['ok' => false, 'err' => 'no backup files'];
-  $big = $size > BACKUP_MAIL_MAX; $mb = number_format($size / 1048576, 1);
-  $list = ''; $tl = '';
-  foreach ($names as [$n, $what]) { $list .= '<li><b>' . htmlspecialchars($n) . '</b>: ' . htmlspecialchars($what) . '</li>'; $tl .= "- $n: $what\n"; }
-  $keep = 'The server also keeps a copy of the last ' . BACKUP_KEEP . ' days (folder keikoarts-data/backups, outside the website). Passwords, App Passwords and webhook links are never emailed.';
-  $how = 'To restore: give these files to Claude Code, or unzip them and upload orders.sqlite / chat.sqlite into keikoarts-data with cPanel File Manager.';
-  $lead = $big ? "The backup is too big for one email ($mb MB), so nothing is attached: download the files from keikoarts-data/backups/$day with cPanel File Manager."
-               : 'Your automatic backup of keikoartist.com is attached. Keep this email: if the hosting ever loses its data, these files bring the orders back.';
+  if ($tl === '') return ['ok' => false, 'err' => 'no backup files'];
+  $mb = $size >= 1048576 ? number_format($size / 1048576, 1) . ' MB' : max(1, (int)round($size / 1024)) . ' KB';
+  $lead = "Your automatic backup of keikoartist.com is saved on the server ($mb) in the folder keikoarts-data/backups/$day, outside the website. Client data is never attached to emails, so it does not sit in your inbox.";
+  $keep = 'The server keeps the last ' . BACKUP_KEEP . ' days. Passwords, App Passwords and webhook links stay on the server too.';
+  $how = 'To restore: download the files from that folder with cPanel File Manager and give them to Claude Code (or unzip them and upload orders.sqlite / chat.sqlite into keikoarts-data). To keep a copy of your own in case the hosting ever loses its data, download that folder to your computer now and then.';
   $html = '<p>' . htmlspecialchars($lead) . '</p><ul>' . $list . '</ul><p>' . htmlspecialchars($keep) . '</p><p>' . htmlspecialchars($how) . '</p>';
   $text = "$lead\n\n$tl\n$keep\n\n$how\n";
   if (!mail_ok('remind', false)) return ['ok' => false, 'err' => 'the daily email limit is reached'];
-  $ok = send_mail($c[0], "KeikoArts backup $day (" . backup_counts() . ')', $html, $text, '', $big ? [] : $att);
+  $ok = send_mail($c[0], "KeikoArts backup saved $day (" . backup_counts() . ')', $html, $text, '', []);
   return ['ok' => $ok, 'err' => $ok ? '' : (string)($GLOBALS['mail_err'] ?? 'Gmail did not accept the email')];
 }
 function backup_warn(string $text): void {
   global $cfg; $hook = discord_hook(is_array($cfg) ? $cfg : []);
   if ($hook !== '') discord_post($hook, ['username' => 'KeikoArts', 'allowed_mentions' => ['parse' => []], 'content' => $text]);
 }
-function backup_tick(bool $now = false): array {   // $now: admin "Email me a backup now" (a fresh copy, emailed at once)
+function backup_tick(bool $now = false): array {   // $now: admin "Back up now" (a fresh copy and its status email at once)
   $root = data_dir() . '/backups';
   if (!is_dir($root) && !@mkdir($root, 0700, true)) return ['made' => false, 'err' => 'could not create the backup folder'];
   $lk = @fopen("$root/.lock", 'c');
@@ -843,7 +840,7 @@ function backup_tick(bool $now = false): array {   // $now: admin "Email me a ba
       $st['mail_try'] = $day; backup_save_state($st);   // saved before sending: one try a day, never one every tick
       $m = backup_mail($day);
       if ($m['ok']) { $st['mailed'] = $t; $st['mail_err'] = ''; }
-      else { $st['mail_err'] = $m['err']; if (!$now) backup_warn('⚠️ The weekly backup email to your Gmail failed: ' . $m['err'] . '. The server still keeps daily copies; the email is tried again tomorrow.'); }
+      else { $st['mail_err'] = $m['err']; if (!$now) backup_warn('⚠️ The weekly backup status email to your Gmail failed: ' . $m['err'] . '. The server still keeps daily copies; the email is tried again tomorrow.'); }
       $r['mailed'] = $m['ok']; if (!$m['ok']) $r['mail_err'] = $m['err'];
     }
     backup_save_state($st);
@@ -2238,14 +2235,14 @@ switch ($action) {
     if (!save_settings($s)) fail(500, 'Could not save the setting on the server.');
     jout(200, ['promo_set' => $h !== '']);
   }
-  case 'backup_now': {   // Settings → "Email me a backup now": a fresh copy, emailed at once (3 a day)
+  case 'backup_now': {   // Settings → "Back up now": a fresh copy on the server and its status email at once (3 a day)
     $b = backup_state(); $today = date('Y-m-d');
-    if (($b['now_day'] ?? '') === $today && (int)($b['now_n'] ?? 0) >= 3) fail(429, 'You already emailed 3 backups today. The automatic one still comes by itself.');
+    if (($b['now_day'] ?? '') === $today && (int)($b['now_n'] ?? 0) >= 3) fail(429, 'You already made 3 backups today. The automatic one still runs by itself.');
     if (!smtp_cfg()) fail(400, 'Set up your Gmail first (✉️ Emails to clients), then try again.');
     $r = backup_tick(true);
     if (!empty($r['busy'])) fail(409, 'A backup is being made right now. Try again in a minute.');
     if (empty($r['made'])) fail(500, 'The copy could not be made: ' . ($r['err'] ?? 'unknown error'));
-    if (empty($r['mailed'])) fail(502, 'The copy is saved on the server, but the email failed: ' . ($r['mail_err'] ?? 'unknown error'));
+    if (empty($r['mailed'])) fail(502, 'The copy is saved on the server, but the status email failed: ' . ($r['mail_err'] ?? 'unknown error'));
     admin_log('backup_now');
     jout(200, ['ok' => true, 'to' => smtp_cfg()[0]]);
   }

@@ -418,9 +418,9 @@ select{padding:5px 9px;border-radius:8px;font-size:12px}
     <div class="set-msg" id="mailMsg" role="status"></div>
     <hr class="set-hr">
     <h3>💾 Backups</h3>
-    <p class="muted">Every day the server keeps a copy of your orders, chats and Christmas prize codes (the last 14 days, outside the website). Every 7 days that copy is emailed to your Gmail, so your orders are safe even if the hosting loses its data. Passwords and webhook links are never emailed.</p>
+    <p class="muted">Every day the server keeps a copy of your orders, chats and Christmas prize codes (the last 14 days, outside the website). Every 7 days your Gmail gets a short email saying the copy is there. Client data, passwords and webhook links are never sent by email. To keep a copy of your own, download the folder keikoarts-data/backups with cPanel File Manager now and then.</p>
     <div class="set-status" id="bkStatus">Checking…</div>
-    <div class="set-btns"><button class="btn ghost" type="button" id="bkNow">Email me a backup now</button></div>
+    <div class="set-btns"><button class="btn ghost" type="button" id="bkNow">Back up now</button></div>
     <div class="set-msg" id="bkMsg" role="status"></div>
   </div>
 </div>
@@ -992,7 +992,7 @@ async function loadSettings(){loadShop();
     {const d=$('#dcStatus');d.className='set-status'+(j.dc_set?' on':'');d.textContent=j.dc_set?'✅ On: downloads need a Discord login + membership':'⚪ Off: visitors only press "Join" before downloading (not checked)';$('#dcDel').hidden=!j.dc_set;if(j.dc_client_id)$('#dcId').value=j.dc_client_id;if(j.dc_redirect)$('#dcRedir').textContent=j.dc_redirect;}
     {const d=$('#botStatus');d.className='set-status'+(j.bot_set?' on':'');d.textContent=j.bot_set?'✅ On: bot @'+j.bot_name:'⚪ Off';$('#botDel').hidden=!j.bot_set;const bi=$('#botInv');bi.hidden=!j.bot_invite;if(j.bot_invite)bi.href=j.bot_invite;BOT_ON=!!j.bot_set;}
     {const b=j.backup||{},d=$('#bkStatus'),ok=!!(b.ok&&b.day);d.className='set-status'+(ok?' on':'');
-      d.textContent=ok?'✅ Last copy on the server: '+b.day+(b.mailed?' · last emailed '+fmt(b.mailed):' · first email within 15 minutes'):(b.day?'⚠️ The last copy failed ('+b.day+'), the next try is tomorrow':'⚪ The first copy is made within 15 minutes');
+      d.textContent=ok?'✅ Last copy on the server: '+b.day+(b.mailed?' · last status email '+fmt(b.mailed):' · first status email within 15 minutes'):(b.day?'⚠️ The last copy failed ('+b.day+'), the next try is tomorrow':'⚪ The first copy is made within 15 minutes');
       if(b.mail_err)d.appendChild(el('small',null,'Last email problem: '+b.mail_err));}
     const ps=$('#promoStatus');ps.className='set-status'+(j.promo_set?' on':'');ps.textContent=j.promo_set?'✅ On'+(j.promo_last?' · last post '+fmt(j.promo_last):' · first post at the next 19:00 WIB'):'⚪ Off';$('#promoNow').hidden=$('#promoDel').hidden=!j.promo_set;
   }catch(e){if(e.message!=='login')st.textContent=e.message;}
@@ -1018,8 +1018,8 @@ $('#botDel').onclick=async()=>{try{await oapi({action:'bot_set',token:''});botMs
 function promoMsg(t,ok){const m=$('#promoMsg');m.textContent=t||'';m.classList.toggle('ok',!!ok);}
 $('#promoSave').onclick=async()=>{const v=$('#promoUrl').value.trim();if(!v){promoMsg('Paste the webhook link first.');return;}
   promoMsg('Saving…',true);try{await oapi({action:'promo_set',promo_webhook:v});$('#promoUrl').value='';promoMsg('Saved ✓ Tap "Post one now" to see the first post.',true);loadSettings();}catch(e){if(e.message!=='login')promoMsg(e.message);}};
-$('#bkNow').onclick=async()=>{const m=$('#bkMsg'),b=$('#bkNow');m.classList.add('ok');m.textContent='Making the copy and emailing it…';b.disabled=true;
-  try{const r=await oapi({action:'backup_now'});m.textContent='Sent ✓ Check '+(r.to||'your Gmail')+' (it can take a minute).';loadSettings();}
+$('#bkNow').onclick=async()=>{const m=$('#bkMsg'),b=$('#bkNow');m.classList.add('ok');m.textContent='Making the copy…';b.disabled=true;
+  try{const r=await oapi({action:'backup_now'});m.textContent='Saved on the server ✓ Status email sent to '+(r.to||'your Gmail')+'.';loadSettings();}
   catch(e){if(e.message!=='login'){m.classList.remove('ok');m.textContent=e.message;}}finally{b.disabled=false;}};
 $('#promoNow').onclick=async()=>{promoMsg('Posting…',true);try{const r=await oapi({action:'promo_now'});promoMsg('Posted ✓ '+(r.title||''),true);loadSettings();}catch(e){if(e.message!=='login')promoMsg(e.message);}};
 $('#promoDel').onclick=async()=>{try{await oapi({action:'promo_set',promo_webhook:''});promoMsg('Turned off.',true);loadSettings();}catch(e){if(e.message!=='login')promoMsg(e.message);}};
