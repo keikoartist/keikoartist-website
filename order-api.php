@@ -177,6 +177,20 @@ function prune_files(): void {   // reference files of finished orders are remov
   $st->execute([time() - 30 * 86400]);
   foreach ($st->fetchAll() as $r) { rrmdir(data_dir() . '/order-files/' . $r['id']); $db->prepare('UPDATE orders SET files_removed = 1 WHERE id = ?')->execute([$r['id']]); }
 }
+// At most 300 MB of reference files a day from one connection, both upload paths together (security audit 11 Dec 2026:
+// the hosting space could be filled; 29 Dec 2026, INP-04: files sent directly with the order count too, PHP 8.4 accepts 128 MB per request).
+// Counted under a file lock; a file that would go over the limit is refused and not counted.
+function upload_quota_take(int $bytes): bool {
+  $qd = data_dir() . '/upload-quota'; if (!is_dir($qd)) @mkdir($qd, 0700, true);
+  $fh = @fopen($qd . '/' . substr(hash('sha256', client_ip() . '|' . date('Ymd')), 0, 32), 'c+');
+  if (!$fh) return false;
+  flock($fh, LOCK_EX);
+  $qb = (int)stream_get_contents($fh) + max(0, $bytes); $ok = $qb <= 300 * 1048576;
+  if ($ok) { ftruncate($fh, 0); rewind($fh); fwrite($fh, (string)$qb); fflush($fh); }
+  flock($fh, LOCK_UN); fclose($fh);
+  if (mt_rand(1, 200) === 1) foreach (glob("$qd/*") ?: [] as $q) if (@filemtime($q) < time() - 172800) @unlink($q);
+  return $ok;
+}
 /* ---- delivery of the finished art (admin "Deliver order"): files in keikoarts-data/deliveries/<id>/, download links on the tracking page for DELIV_DAYS days ---- */
 const DELIV_DAYS = 60;
 const DELIV_EXT  = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'mp4', 'mov', 'webm', 'zip', 'rar', '7z', 'psd', 'clip', 'pdf', 'moc3', 'txt'];
@@ -905,12 +919,7 @@ if (($_GET['a'] ?? '') === 'upload') {
   $dir = data_dir() . '/tmp-uploads/' . $tok;
   if (!is_dir($dir) && !@mkdir($dir, 0700, true)) fail(500, 'Upload failed (storage).');
   // at most 300 MB of reference uploads a day from one connection (security audit 11 Dec 2026: the hosting space could be filled)
-  $qd = data_dir() . '/upload-quota'; if (!is_dir($qd)) @mkdir($qd, 0700, true);
-  $qf = $qd . '/' . substr(hash('sha256', client_ip() . '|' . date('Ymd')), 0, 32);
-  $qb = (int)@file_get_contents($qf) + (int)$c['size'];
-  if ($qb > 300 * 1048576) fail(429, 'Too many uploads today. Please paste links to your references instead, or message me on Discord.');
-  @file_put_contents($qf, (string)$qb, LOCK_EX);
-  if (mt_rand(1, 200) === 1) foreach (glob("$qd/*") ?: [] as $q) if (@filemtime($q) < time() - 172800) @unlink($q);
+  if (!upload_quota_take((int)$c['size'])) fail(429, 'Too many uploads today. Please paste links to your references instead, or message me on Discord.');
   $used = 0;
   foreach (glob("$dir/*") ?: [] as $p) { $bn = basename($p); if (substr($bn, -5) !== '.json' && substr($bn, -5) !== '.part' && strpos($bn, $fid) !== 0) $used += (int)@filesize($p); }
   if ($used + $size > MAX_ORDER_UPLOAD) fail(400, 'Your reference files are over ' . (MAX_ORDER_UPLOAD >> 20) . ' MB in total. Please paste links for the rest.');
@@ -1611,6 +1620,7 @@ if (($_GET['a'] ?? '') === 'submit') {
     elseif ($err !== UPLOAD_ERR_OK) $why = 'upload error ' . $err;
     elseif (!in_array($ext, $allowed, true)) $why = 'file type not allowed';
     elseif (!file_sig_ok((string)$f['tmp_name'], $ext)) $why = 'not a real ' . $ext . ' file';
+    elseif (!$dry && !upload_quota_take((int)$f['size'])) $why = 'daily upload limit';   // INP-04: same 300 MB a day as the background upload
     if ($why === '') {
       $base = substr(preg_replace('/[^A-Za-z0-9\-]+/', '_', pathinfo($nm, PATHINFO_FILENAME)) ?: 'file', 0, 40);
       $safe = (count($files) + 1) . '-' . (trim($base, '_') ?: 'file') . '.' . $ext;
