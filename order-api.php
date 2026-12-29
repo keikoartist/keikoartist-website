@@ -1945,12 +1945,15 @@ switch ($action) {
     $rows = db()->query('SELECT * FROM orders ORDER BY created DESC')->fetchAll();
     header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="keikoarts-orders-' . date('Y-m-d') . '.csv"');
     $out = fopen('php://output', 'w'); fwrite($out, "\xEF\xBB\xBF");
-    fputcsv($out, ['Order ID', 'Date', 'Status', 'Type', 'Name', 'Email', 'Social media', 'Service', 'Package', 'Add-ons', 'Usage', 'Payment plan', 'Total (USD)', 'Due first (USD)', 'Paid (USD)', 'Deadline', 'Details', 'Reference links', 'Files'], ',', '"', '\\');
+    // LAIN-15 (audit 29 Dec 2026): text a visitor typed is never run as a spreadsheet formula (' in front of = + - @ tab CR,
+    // plain numbers stay numbers), and quotes follow RFC 4180 (no backslash escape), so a cell can never spill into the next columns
+    $cell = function ($v) { return (is_string($v) && $v !== '' && !is_numeric($v) && strpbrk($v[0], "=+-@\t\r") !== false) ? "'" . $v : $v; };
+    fputcsv($out, ['Order ID', 'Date', 'Status', 'Type', 'Name', 'Email', 'Social media', 'Service', 'Package', 'Add-ons', 'Usage', 'Payment plan', 'Total (USD)', 'Due first (USD)', 'Paid (USD)', 'Deadline', 'Details', 'Reference links', 'Files'], ',', '"', '');
     foreach ($rows as $r) {
       $f = json_decode((string)$r['fields'], true) ?: [];
-      fputcsv($out, [$r['id'], date('Y-m-d H:i', (int)$r['created']), $r['status'], $r['kind'], $r['name'], $r['email'], $r['discord'], $r['service'], $r['package'],
+      fputcsv($out, array_map($cell, [$r['id'], date('Y-m-d H:i', (int)$r['created']), $r['status'], $r['kind'], $r['name'], $r['email'], $r['discord'], $r['service'], $r['package'],
         $f['Add-ons'] ?? '', $f['Usage'] ?? '', $r['plan'], number_format((float)$r['total'], 2, '.', ''), number_format((float)$r['due'], 2, '.', ''), number_format((float)$r['paid'], 2, '.', ''),
-        $f['Deadline'] ?? '', $f['Details'] ?? '', $f['Reference links'] ?? '', count(json_decode((string)$r['files'], true) ?: [])], ',', '"', '\\');
+        $f['Deadline'] ?? '', $f['Details'] ?? '', $f['Reference links'] ?? '', count(json_decode((string)$r['files'], true) ?: [])]), ',', '"', '');
     }
     fclose($out); exit;
   }
