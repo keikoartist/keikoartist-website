@@ -170,7 +170,7 @@ NAV_ICON = {
     '/vtuber-pricing/': _mi('<path d="M3.5 12.5 12 4h7.5V11.5L11 20z"/><circle cx="16" cy="8" r="1.4"/>'),
     '/vtuber-portfolio/': _mi('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="m4 18 5-5 4 4 3-3 4 4"/>'),
 }
-FOOT = [('/', 'VTuber Model Commissions'), ('/custom-vtuber-model/', 'Custom VTuber Model'), ('/live2d-rigging/', 'Live2D Rigging'), ('/custom-pngtuber-model/', 'Custom PNGTuber Model'), ('/custom-twitch-emotes/', 'Custom Twitch Emotes'),
+FOOT = [('/', 'VTuber Model Commissions'), ('/custom-vtuber-model/', 'Custom VTuber Model'), ('/live2d-rigging/', 'Live2D Rigging'), ('/custom-pngtuber-model/', 'PNGTuber Commissions'), ('/custom-twitch-emotes/', 'Twitch Emote Commissions'),
         ('/vtuber-debut-package/', 'VTuber Debut Package'), ('/vtuber-stream-overlay/', 'Stream Overlay'), ('/custom-vtuber-logo/', 'VTuber Logo'), ('/custom-vtuber-pfp/', 'Custom PFP'),
         ('/vtuber-pricing/', 'VTuber Pricing'), ('/vtuber-portfolio/', 'VTuber Portfolio'), ('/free-vtuber-assets/', 'Free VTuber Assets'), ('/vtuber-commission-reviews/', 'Client Reviews'), ('/vtuber-model-cost/', 'VTuber Model Cost'), ('/how-to-commission-a-vtuber-model/', 'How to Commission'), ('/live2d-vs-pngtuber/', 'Live2D vs PNGTuber'), ('/#faq', 'FAQ'), ('/#tos', 'Terms of Service'), ('/#privacy', 'Privacy')]
 
@@ -270,8 +270,8 @@ var v=document.querySelector('video');if(v&&'IntersectionObserver'in window){{ne
 def related(exclude):
     items = [('/custom-vtuber-model/', 'Custom VTuber Model', 'Original Live2D model, bust to full body'),
              ('/live2d-rigging/', 'Live2D Rigging', 'Rig your art for VTube Studio'),
-             ('/custom-pngtuber-model/', 'Custom PNGTuber Model', 'Idle + talking avatar, from $60'),
-             ('/custom-twitch-emotes/', 'Custom Twitch Emotes', 'Static and animated, from $5 each'),
+             ('/custom-pngtuber-model/', 'PNGTuber Commissions', f'Idle + talking avatar, from {money(SERVICES["PNGTuber"]["from"])}'),
+             ('/custom-twitch-emotes/', 'Twitch Emote Commissions', f'Static and animated, from {money(SERVICES["Emotes"]["from"])} each'),
              ('/vtuber-pricing/', 'VTuber Pricing', 'Every service and add-on'),
              ('/vtuber-portfolio/', 'VTuber Portfolio', 'Models, pets, emotes and more')]
     cards = ''.join(f'<a href="{u}"><b>{t}</b><span>{d}</span></a>' for u, t, d in items if u != exclude)
@@ -304,6 +304,8 @@ _h2 = re.sub(r'(<meta (?:name="description"|property="og:description") content="
 _h2 = re.sub(r'(<p data-vt-price>).*?(</p>)', lambda m: m.group(1) + _HOME_FAQ + m.group(2), _h2, count=1, flags=re.S)
 if _h2 != _h: open(_idx, 'w', encoding='utf-8').write(_h2)
 PAY = 'Pay with a one-click PayPal link (card or PayPal balance) in USD: in full, 50/50 (half upfront, half before final files), or in 3 installments for orders above $150. A 13% PayPal fee is added on every invoice.'
+
+REVISIONS = 'Small revisions are free and unlimited at the sketch stage, plus 2 minor ones after coloring. Major changes may have a fee.'
 
 # ---------------------------------------------------------------- 1. custom VTuber model
 def custom_vtuber():
@@ -465,14 +467,15 @@ def rigging():
 # ---------------------------------------------------------------- 3. PNGTuber
 def pngtuber():
     pk = {p[0]: p for p in P['packages']}
+    pad = {a[0]: a[1] for a in P['addons']}
     imgs = GALLERY['PNGTuber']
     body = f'''  <section class="wrap phero">
     <div>
       <p class="eyebrow">PNGTuber commission</p>
-      <h1 class="serif">Custom PNGTuber Model</h1>
-      <p class="lead">{e(DETAILS["PNGTuber"]["about"])} Your character switches between idle and talking images while you speak, and blinks on its own. No rigging needed, so it's quicker and more affordable than a Live2D model.</p>
+      <h1 class="serif">Custom PNGTuber Commissions</h1>
+      <p class="lead">{e(DETAILS["PNGTuber"]["about"])} A PNGTuber commission gets you an avatar of your own character that switches between idle and talking images while you speak and blinks on its own, quicker and more affordable than a Live2D model.</p>
       <div class="btns"><a class="btn btn-pink arrow" rel="nofollow" href="/?order=PNGTuber">Start your PNGTuber</a><a class="btn btn-ghost" href="/custom-vtuber-model/">Compare with Live2D</a></div>
-      <div class="facts"><span>From <b>{money(P["from"])}</b></span><span>About <b>{e(P["eta"])}</b></span></div>
+      <div class="facts"><span>From <b>{money(P["from"])}</b></span><span>Extra expression <b>+{money(pad["Extra expression"])}</b></span><span>About <b>{e(P["eta"])}</b></span></div>
     </div>
     <figure>{img(imgs[0], eager=True)}</figure>
   </section>
@@ -487,6 +490,14 @@ def pngtuber():
     <h2>What you get</h2>
     <div class="grid">{"".join(f'<div class="box"><p>{e(x)}</p></div>' for x in DETAILS["PNGTuber"]["includes"])}</div>
     <p class="note">{e(DETAILS["PNGTuber"]["notes"])}</p>
+  </div></section>
+
+  <section class="sec"><div class="wrap">
+    <h2>Make your PNGTuber yours</h2>
+    <div class="grid two">
+      <div class="box"><h3>Extra expressions</h3><p>Add faces to use on stream, for example happy, angry, crying, surprised or sleepy. +{money(pad["Extra expression"])} each.</p></div>
+      <div class="box"><h3>Props and accessories</h3><p>Included: tell me in the order form what your character holds or wears, like a mic, headphones or a pet.</p></div>
+    </div>
   </div></section>
 
   <section class="sec"><div class="wrap">
@@ -514,15 +525,18 @@ def pngtuber():
 {related("/custom-pngtuber-model/")}
 {cta("Start streaming with your own PNGTuber", "Send your idea and see your total before you pay.", "PNGTuber", "Start your PNGTuber")}'''
     faq = [
-        ('How much does a custom PNGTuber cost?', f'{e(pk["Bust-up"][0])} is {money(pk["Bust-up"][1])} and {e(pk["Thigh-up / full body"][0])} is {money(pk["Thigh-up / full body"][1])}. Extra expressions are +{money(P["addons"][0][1])} each; props and accessories are included.'),
+        ('How much is a PNGTuber commission?', f'{e(pk["Bust-up"][0])} is {money(pk["Bust-up"][1])} and {e(pk["Thigh-up / full body"][0])} is {money(pk["Thigh-up / full body"][1])}. Extra expressions are +{money(P["addons"][0][1])} each; props and accessories are included.'),
+        ('How do I commission a PNGTuber?', 'Open the order form, choose bust-up or thigh-up / full body, add expressions if you want them, describe your character and attach a reference if you have one. You see the total before you pay with PayPal.'),
+        ('How many revisions do I get?', REVISIONS),
+        ('Is the art made with AI?', 'No. Every PNGTuber is drawn by hand.'),
         ('Which apps can I use it with?', 'You get transparent PNGs that are ready for PNGTuber Plus or Veadotube.'),
         ('How long does it take?', f'About {e(P["eta"])}.'),
         ('What is the difference between a PNGTuber and a VTuber model?', 'A PNGTuber swaps between images (idle, talking, blinking). A Live2D VTuber model is rigged, so it follows your head, eyes and mouth smoothly. See <a href="/custom-vtuber-model/">custom VTuber models</a>.'),
-        ('Can I use it on monetized streams?', 'Yes. Personal use, streaming, monetized content and social media are allowed. Merch / commercial rights are a $30 add-on.'),
+        ('Can I use it on monetized streams?', f'Yes. Personal use, streaming, monetized content and social media are allowed. Merch / commercial rights are a {money(pad["Commercial / merch rights"])} add-on.'),
     ]
-    desc = f'A custom PNGTuber avatar with idle and talking states and blinking, delivered as transparent PNGs ready for PNGTuber Plus or Veadotube. From {money(P["from"])}.'
-    return page('custom-pngtuber-model', 'Custom PNGTuber Model Commission | KeikoArts', desc, 'Custom PNGTuber Model', 'Custom PNGTuber Model',
-                body, faq, imgs[0], 'PNGTuber', service_ld('Custom PNGTuber model', SITE + 'custom-pngtuber-model/', desc, P['from']))
+    desc = f'PNGTuber commissions from {money(P["from"])}: hand-drawn idle and talking art with blinking, PNGs ready for PNGTuber Plus or Veadotube. About {P["eta"]}.'
+    return page('custom-pngtuber-model', f'PNGTuber Commissions from {money(P["from"])} | KeikoArts', desc, 'Custom PNGTuber Commissions', 'PNGTuber Commissions',
+                body, faq, imgs[0], 'PNGTuber', service_ld('PNGTuber commission', SITE + 'custom-pngtuber-model/', desc, P['from']))
 
 # ---------------------------------------------------------------- 3b. custom Twitch emotes
 def emotes():
@@ -533,11 +547,11 @@ def emotes():
     hero = next((x for x in imgs if 'animated' not in x), imgs[0])
     body = f"""  <section class="wrap phero">
     <div>
-      <p class="eyebrow">Emote commission</p>
-      <h1 class="serif">Custom Twitch Emotes</h1>
-      <p class="lead">{e(D["about"])} Hand-drawn static or animated emotes of your own character or VTuber, delivered in Twitch and Discord sizes.</p>
+      <p class="eyebrow">Twitch emote commission</p>
+      <h1 class="serif">Custom Twitch Emote Commissions</h1>
+      <p class="lead">{e(D["about"])} Order static or animated emotes of your own character or VTuber, delivered in Twitch and Discord sizes.</p>
       <div class="btns"><a class="btn btn-pink arrow" rel="nofollow" href="/?order=Emotes">Order your emotes</a><a class="btn btn-ghost" href="/vtuber-pricing/">See all prices</a></div>
-      <div class="facts"><span>Static <b>{money(pk["Static emote"])}</b> each</span><span>Animated <b>{money(pk["Animated emote"])}</b> each</span><span>About <b>{e(E["eta"])}</b></span></div>
+      <div class="facts"><span>Static <b>{money(pk["Static emote"])}</b> each</span><span>Animated <b>{money(pk["Animated emote"])}</b> each</span><span>Sub badges (3) <b>+{money(ad["Sub badge set (3)"])}</b></span><span>About <b>{e(E["eta"])}</b></span></div>
     </div>
     <figure>{img(hero, eager=True)}</figure>
   </section>
@@ -563,6 +577,15 @@ def emotes():
   </div></section>
 
   <section class="sec"><div class="wrap">
+    <h2>Emote ideas for your first set</h2>
+    <div class="grid two">
+      <div class="box"><h3>Everyday reactions</h3><p>Love, hype, laugh, a wave and a sleepy face, for everyday chat.</p></div>
+      <div class="box"><h3>Big moments</h3><p>Crying, angry, surprised, smug, nervous, blowing a kiss or holding money.</p></div>
+    </div>
+    <p class="note">Write your list in the order form, one expression per emote.</p>
+  </div></section>
+
+  <section class="sec"><div class="wrap">
     <h2>Emote examples</h2>
     <div class="gallery">{"".join(fig(x, CAPTION.get(x, "Twitch emotes"), wide="animated" in x) for x in imgs)}</div>
   </div></section>
@@ -579,16 +602,19 @@ def emotes():
 {related("/custom-twitch-emotes/")}
 {cta("Give your chat its own emotes", "Send your list of expressions and see your total before you pay.", "Emotes", "Order your emotes")}"""
     faq = [
-        ('How much do custom Twitch emotes cost?', f'Static emotes are {money(pk["Static emote"])} each and animated emotes are {money(pk["Animated emote"])} each. A sub badge set (3 badges) is +{money(ad["Sub badge set (3)"])}. A 13% PayPal fee is added on the invoice.'),
+        ('How much is a Twitch emote commission?', f'Static emotes are {money(pk["Static emote"])} each and animated emotes are {money(pk["Animated emote"])} each. A sub badge set (3 badges) is +{money(ad["Sub badge set (3)"])}. A 13% PayPal fee is added on the invoice.'),
+        ('How do I commission Twitch emotes?', 'Open the order form, choose static or animated and how many, list the expressions you want and attach a reference of your character. You see the total before you pay with PayPal.'),
+        ('How many revisions do I get?', REVISIONS),
+        ('Are the emotes made with AI?', 'No. Every emote is drawn by hand.'),
         ('What sizes and files do I get?', 'Transparent PNG files for static emotes and GIF files for animated emotes, in 112, 56 and 28 px. Twitch-ready resizing is included.'),
         ('How long do emotes take?', f'About {e(E["eta"])}, depending on how many you order and the queue. Rush delivery (+25%) is available in the order form.'),
         ('Can you draw emotes of my VTuber or original character?', 'Yes. Attach a reference of your character in the order form and list the expressions you want.'),
         ('Can I use the emotes on Discord too?', 'Yes. The files are sized for Twitch and Discord.'),
-        ('Can I use them on monetized streams?', 'Yes. Personal use, streaming, monetized content and social media are allowed. Merch / commercial rights are a $30 add-on.'),
+        ('Can I use them on monetized streams?', f'Yes. Personal use, streaming, monetized content and social media are allowed. Merch / commercial rights are a {money(ad["Commercial / merch rights"])} add-on.'),
     ]
-    desc = f'Custom Twitch emotes of your character or VTuber: static {money(pk["Static emote"])} and animated {money(pk["Animated emote"])} per emote, in Twitch and Discord sizes. Sub badges available.'
-    return page('custom-twitch-emotes', 'Custom Twitch Emotes Commission | KeikoArts', desc, 'Custom Twitch Emotes', 'Custom Twitch Emotes',
-                body, faq, hero, 'Emotes', service_ld('Custom Twitch emotes', SITE + 'custom-twitch-emotes/', desc, E['from']))
+    desc = f'Twitch emote commissions: static {money(pk["Static emote"])}, animated {money(pk["Animated emote"])} per emote, drawn by hand (no AI), ready in about {E["eta"]}. Sub badges available too.'
+    return page('custom-twitch-emotes', f'Twitch Emote Commissions from {money(E["from"])} | KeikoArts', desc, 'Custom Twitch Emote Commissions', 'Twitch Emote Commissions',
+                body, faq, hero, 'Emotes', service_ld('Twitch emote commission', SITE + 'custom-twitch-emotes/', desc, E['from']))
 
 
 # ---------------------------------------------------------------- 3c. one landing page per smaller service (for search), all facts from SERVICES / DETAILS / GALLERY
@@ -1266,7 +1292,7 @@ def guide_start():
       <li><b>Choose your model type.</b> A <a href="/custom-pngtuber-model/">PNGTuber</a> (from {money(P["from"])}) switches images when you talk. A <a href="/custom-vtuber-model/">Live2D model</a> (art + rig from {money(vp["Bust · Art + Rig"])}) follows your face. <a href="/live2d-vs-pngtuber/">Compare them</a>.</li>
       <li><b>Get the model made.</b> Every commission is done within 3 weeks, with updates at every stage. Live2D models come with a VTube Studio file.</li>
       <li><b>Set up tracking.</b> VTube Studio tracks your face with a webcam or an iPhone. A PNGTuber only needs your microphone (PNGTuber Plus or Veadotube).</li>
-      <li><b>Start streaming.</b> Add the model to OBS or Streamlabs and go live on Twitch, YouTube or TikTok. Emotes, a background and an overlay make your channel look complete.</li>
+      <li><b>Start streaming.</b> Add the model to OBS or Streamlabs and go live on Twitch, YouTube or TikTok. <a href="/custom-twitch-emotes/">Twitch emotes</a>, a background and an overlay make your channel look complete.</li>
     </ol>
   </div></section>
 
