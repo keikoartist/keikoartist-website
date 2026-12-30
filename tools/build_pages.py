@@ -1428,7 +1428,9 @@ PAGES = {'custom-vtuber-model': custom_vtuber, 'live2d-rigging': rigging, 'custo
          'vtuber-debut-checklist': guide_debut, 'vtube-studio-setup': guide_vts}
 for _s in SVC_PAGES: PAGES[_s[0]] = (lambda a=_s: svc_page(*a))
 for _l in LANGS: PAGES[_l] = (lambda a=_l: lang_page(a))
-if XMAS_ON: PAGES['christmas'] = guide_xmas
+XMAS_PAGE = False   # owner, 30 Dec 2026 ("hari ini aja bersihinnya"): the Christmas page was removed early; /christmas/ → 301 to the homepage in
+                    # tools/htaccess_block.txt. Next Christmas: set True (and drop that redirect) to build it again while SEASON is on.
+if XMAS_ON and XMAS_PAGE: PAGES['christmas'] = guide_xmas
 # clients' posts on X (read from the "Clients on X & Twitch" section of index.html, so they are edited in one place),
 # shown as plain text cards on the matching service pages (no X script there, the pages stay light)
 _HOME = open(os.path.join(ROOT, 'index.html'), encoding='utf-8').read()
