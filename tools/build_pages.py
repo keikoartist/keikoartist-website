@@ -170,7 +170,7 @@ NAV_ICON = {
     '/vtuber-pricing/': _mi('<path d="M3.5 12.5 12 4h7.5V11.5L11 20z"/><circle cx="16" cy="8" r="1.4"/>'),
     '/vtuber-portfolio/': _mi('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="m4 18 5-5 4 4 3-3 4 4"/>'),
 }
-FOOT = [('/custom-vtuber-model/', 'Custom VTuber Model'), ('/live2d-rigging/', 'Live2D Rigging'), ('/custom-pngtuber-model/', 'Custom PNGTuber Model'), ('/custom-twitch-emotes/', 'Custom Twitch Emotes'),
+FOOT = [('/', 'VTuber Model Commissions'), ('/custom-vtuber-model/', 'Custom VTuber Model'), ('/live2d-rigging/', 'Live2D Rigging'), ('/custom-pngtuber-model/', 'Custom PNGTuber Model'), ('/custom-twitch-emotes/', 'Custom Twitch Emotes'),
         ('/vtuber-debut-package/', 'VTuber Debut Package'), ('/vtuber-stream-overlay/', 'Stream Overlay'), ('/custom-vtuber-logo/', 'VTuber Logo'), ('/custom-vtuber-pfp/', 'Custom PFP'),
         ('/vtuber-pricing/', 'VTuber Pricing'), ('/vtuber-portfolio/', 'VTuber Portfolio'), ('/free-vtuber-assets/', 'Free VTuber Assets'), ('/vtuber-commission-reviews/', 'Client Reviews'), ('/vtuber-model-cost/', 'VTuber Model Cost'), ('/how-to-commission-a-vtuber-model/', 'How to Commission'), ('/live2d-vs-pngtuber/', 'Live2D vs PNGTuber'), ('/#faq', 'FAQ'), ('/#tos', 'Terms of Service'), ('/#privacy', 'Privacy')]
 
@@ -293,6 +293,16 @@ def service_ld(name, url, desc, low):
 V, P = SERVICES['VTuber'], SERVICES['PNGTuber']
 vp = {p[0]: p[1] for p in V['packages']}
 vadd = {a[0]: a[1] for a in V['addons']}
+# homepage texts that quote VTuber prices (search description and the FAQ answer), kept in step with SERVICES
+_HOME_DESC = (f'VTuber model commissions by KeikoArts: hand-drawn anime art and Live2D rigging. Art from {money(vp["Bust · Art only"])}, '
+              f'art + rig from {money(vp["Bust · Art + Rig"])}, total shown before you pay.')
+_HOME_FAQ = (f'VTuber art with a Live2D rig is {money(vp["Bust · Art + Rig"])} for a bust model, {money(vp["Half body · Art + Rig"])} for half body and '
+             f'{money(vp["Full body · Art + Rig"])} for full body. Art only starts at {money(vp["Bust · Art only"])}, and rigging your own art at {money(vp["Bust · Rig only"])}. '
+             'A 13% PayPal fee is added, and extras like more expressions or VBridger are priced in the order form. <a href="/vtuber-pricing/">See every price</a>.')
+_h = open(_idx, encoding='utf-8').read()
+_h2 = re.sub(r'(<meta (?:name="description"|property="og:description") content=")[^"]*(">)', lambda m: m.group(1) + e(_HOME_DESC) + m.group(2), _h)
+_h2 = re.sub(r'(<p data-vt-price>).*?(</p>)', lambda m: m.group(1) + _HOME_FAQ + m.group(2), _h2, count=1, flags=re.S)
+if _h2 != _h: open(_idx, 'w', encoding='utf-8').write(_h2)
 PAY = 'Pay with a one-click PayPal link (card or PayPal balance) in USD: in full, 50/50 (half upfront, half before final files), or in 3 installments for orders above $150. A 13% PayPal fee is added on every invoice.'
 
 # ---------------------------------------------------------------- 1. custom VTuber model
