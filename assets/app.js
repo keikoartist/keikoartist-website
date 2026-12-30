@@ -1010,6 +1010,9 @@ if(nyOn()){document.body.classList.add('ny');
   if(top){const c=document.createElement('button');c.type='button';c.className='ny-chip';c.title='New Year bonus: a free stream background with every VTuber model order (not the debut packages), until '+new Date(SEASON.newYear.until+'T12:00:00+07:00').toLocaleDateString('en-US',{month:'long',day:'numeric'});
     c.setAttribute('aria-label',c.title+'. Open the VTuber order form');c.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 3.5l1.7 4.4 4.4 1.7-4.4 1.7L11 15.7l-1.7-4.4-4.4-1.7 4.4-1.7L11 3.5Z"/><path d="M18.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2Z"/></svg>New Year bonus';c.onclick=()=>openOrder('VTuber');top.appendChild(c);}
   const dh=document.querySelector('#debut .sec-head h2');if(dh)dh.textContent='Planning your '+SEASON.newYear.until.slice(0,4)+' debut?';}
+// Valentine theme (owner, 30 Dec 2026: "lanjut tema valentine aja"): while SEASON.valentine runs (WIB dates), a rose header line and small hearts instead of the ✦ marks (CSS body.vd); look only, nothing moves, prices unchanged
+(function(){const v=typeof SEASON!=='undefined'&&SEASON.valentine;if(!v)return;const d=Date.now();if(d<Date.parse(v.from+'T00:00:00+07:00')||d>Date.parse(v.until+'T23:59:59+07:00'))return;document.body.classList.add('vd');
+  const fc=document.querySelector('.hero figcaption'),t=fc&&fc.firstChild;if(t&&t.nodeType===3&&t.data.startsWith('✦')){t.data=t.data.slice(1);fc.insertAdjacentHTML('afterbegin','<i class="vd-h" aria-hidden="true"></i>');}})();
 // slots left per service (SLOTS.per): on the service cards, in the service list and in the order form
 const slotTxt=k=>{if(typeof SLOTS==='undefined'||!SLOTS.open||!SLOTS.per||!(k in SLOTS.per))return '';const n=SLOTS.per[k];return n>0?`${n} slot${n===1?'':'s'} left`:'Fully booked';};
 (function(){

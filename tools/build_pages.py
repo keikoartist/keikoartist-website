@@ -257,7 +257,7 @@ def page(path, title, desc, h1, crumb, body, faq, og_image, order='', extra_ld=N
   </div>
 </footer>
 <script>
-{XMAS_JS}{ny_js(order == 'VTuber')}(function(){{try{{var q=new URLSearchParams(location.search),r=document.referrer?new URL(document.referrer).hostname:'';var s=q.get('ref')||q.get('utm_source')||(r&&r!==location.hostname?r:'');navigator.sendBeacon('/stats-api.php',new Blob([JSON.stringify({{e:'view',p:location.pathname,s:s}})],{{type:'application/json'}}));}}catch(_){{}}}})();
+{XMAS_JS}{ny_js(order == 'VTuber')}{vd_js()}(function(){{try{{var q=new URLSearchParams(location.search),r=document.referrer?new URL(document.referrer).hostname:'';var s=q.get('ref')||q.get('utm_source')||(r&&r!==location.hostname?r:'');navigator.sendBeacon('/stats-api.php',new Blob([JSON.stringify({{e:'view',p:location.pathname,s:s}})],{{type:'application/json'}}));}}catch(_){{}}}})();
 (function(){{var b=document.querySelector('.burger'),m=document.getElementById('menu');
 b.addEventListener('click',function(){{var o=m.classList.toggle('open');b.setAttribute('aria-expanded',o)}});
 var v=document.querySelector('video');if(v&&'IntersectionObserver'in window){{new IntersectionObserver(function(es){{es.forEach(function(x){{if(!x.isIntersecting&&!v.paused)v.pause()}})}}).observe(v)}}}})();
@@ -1355,6 +1355,13 @@ def ny_js(pill):
          "a.innerHTML='%s New Year bonus: free stream background';e.insertAdjacentElement('afterend',a);}" % '<svg viewBox="0 0 24 24" width="16" height="16" style="vertical-align:-3px" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 3.5l1.7 4.4 4.4 1.7-4.4 1.7L11 15.7l-1.7-4.4-4.4-1.7 4.4-1.7L11 3.5Z"/><path d="M18.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2Z"/></svg>') if pill else ''
     return ("(function(){var d=Date.now();if(d<Date.parse('%sT00:00:00+07:00')||d>Date.parse('%sT23:59:59+07:00'))return;document.body.classList.add('ny');%s})();\n"
             % (_NYS.group(1), _NYS.group(2), p))
+# Valentine theme on the generated pages (owner, 30 Dec 2026: "lanjut tema valentine aja"): while SEASON.valentine runs, body.vd (rose header line, heart before the eyebrow);
+# built into the pages until its last day, the page script itself checks the WIB dates
+_VDS = re.search(r'valentine: \{ from: "([\d-]+)", until: "([\d-]+)"', SRC)
+def vd_js():
+    if not (_VDS and datetime.date.today().isoformat() <= _VDS.group(2)): return ''
+    return ("(function(){var d=Date.now();if(d<Date.parse('%sT00:00:00+07:00')||d>Date.parse('%sT23:59:59+07:00'))return;document.body.classList.add('vd');})();\n"
+            % (_VDS.group(1), _VDS.group(2)))
 # Christmas page wording after the order-by date: [h1, lead, cta title, cta text, faq answer]. 1 = rush can still make it, 2 = too late even with rush.
 XM_LATE = {
     1: ['Christmas VTuber Commissions',
