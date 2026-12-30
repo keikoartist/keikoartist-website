@@ -2498,7 +2498,7 @@ body.vd .eyebrow::before{width:.8em;height:.8em}
    ========================================================== */
 const KA_STAT=e=>{try{if(/dryrun=1/.test(location.search)||!location.protocol.startsWith('http'))return;const q=new URLSearchParams(location.search),r=document.referrer?new URL(document.referrer).hostname:'';const s=q.get('ref')||q.get('utm_source')||(r&&r!==location.hostname?r:'');navigator.sendBeacon('stats-api.php',new Blob([JSON.stringify({e,p:location.pathname,s})],{type:'application/json'}));}catch(_){}};   // anonymous visit counter (no cookies), daily summary in Discord
 KA_STAT('view');
-const SEASON = { christmas: false, until: "2027-01-07", orderBy: "2026-12-04",
+const SEASON = { christmas: true, until: "2027-01-07", orderBy: "2026-12-04",
   newYear: { from: "2026-12-25", until: "2027-01-31", bonus: "stream background" },   // New Year bonus (owner, 4 Dec 2026): free stream background with every VTuber order (VTuber service only, not packages), WIB dates; the server (order-api.php NEWYEAR_*) adds the $0 line itself   // orderBy: last day to order for delivery before Christmas (max 3 weeks)   // tema Natal: salju, topi Santa di logo, garis permen. Matikan: christmas:false (mati otomatis setelah tanggal until)
   valentine: { from: "2027-02-01", until: "2027-02-14" } };   // Valentine theme (owner, 30 Dec 2026: "lanjut tema valentine aja"): look only (rose header line, small hearts instead of the ✦ marks), WIB dates; no price or bonus change
 const SLOTS = { open: true, text: "Commissions open", start: "I can start right away",

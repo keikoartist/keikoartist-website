@@ -1393,7 +1393,6 @@ def guide_vts():
 _SEA = re.search(r'const SEASON = \{ christmas: (true|false), until: "([\d-]+)", orderBy: "([\d-]+)"', SRC)
 XMAS_ON = bool(_SEA and _SEA.group(1) == 'true' and datetime.date.today().isoformat() < _SEA.group(2))
 # Christmas touches on the generated pages (body.xmas header line + "Spin the Christmas wheel" link), only while SEASON is on
-# (owner, 30 Dec 2026: wheel and snow switched off early, "Matikan hari ini": SEASON christmas false)
 XMAS_JS = (r"""(function(){if(new Date()>=new Date('@@UNTIL@@T00:00:00+07:00'))return;document.body.classList.add('xmas');var e=document.querySelector('.phero .eyebrow');if(e){var a=document.createElement('a');a.href='/?spin=1';a.className='xmas-pill';a.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="vertical-align:-3px"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4" stroke="currentColor" stroke-width="1.2" opacity=".6"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg> Spin the Christmas wheel';e.insertAdjacentElement('afterend',a);}})();""".replace('@@UNTIL@@', _SEA.group(2)) + '\n') if XMAS_ON else ''
 # New Year theme on the generated pages (owner, 28 Dec 2026): while SEASON.newYear runs, body.ny (gold header line) and a pill to the VTuber order form
 _NYS = re.search(r'newYear: \{ from: "([\d-]+)", until: "([\d-]+)"', SRC)

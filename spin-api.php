@@ -8,7 +8,7 @@ header('Cache-Control: no-store');
 
 const GIFTS = ['Free emotes', 'Free Christmas badges', 'Free source files', 'Free skeb (surprise-me art)', 'Free sketch', '10% off your next commission'];
 const WEIGHTS = [19, 19, 19, 5, 19, 19];   // skeb is rare: 5 in 100 spins (owner, Nov 2026); the others share the rest
-const SEASON_END = '2026-12-30';   // owner, 30 Dec 2026: wheel switched off early ("Matikan hari ini"; was 2027-01-07). Codes already won keep working (order-api.php coupon_lookup)
+const SEASON_END = '2027-01-07';   // wheel closes on this day (SEASON.until in index.html); codes already won keep working after it (order-api.php coupon_lookup)
 
 function out($code, $data) { http_response_code($code); echo json_encode($data); exit; }
 
