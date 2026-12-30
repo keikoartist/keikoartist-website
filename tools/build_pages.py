@@ -36,6 +36,7 @@ def money(n):
 
 # descriptive alt text for every portfolio image (what is actually in the picture)
 ALT = {
+    'free-vtuber-assets': 'Free VTube Studio items by KeikoArts: hats, headphones, a cat mouth mask, a heart frame and more',
     'custom-vtuber-model-kitsune-gown': 'Full-body VTuber model art of a fox-eared girl in a pink and black layered gown with gold armor details',
     'custom-vtuber-model-witch': 'Full-body VTuber model art of a pink-haired witch in a purple outfit holding a pink flame',
     'custom-vtuber-model-maid': 'Full-body VTuber model art of a pink-haired maid with cat ears holding playing cards',
@@ -171,7 +172,7 @@ NAV_ICON = {
 }
 FOOT = [('/custom-vtuber-model/', 'Custom VTuber Model'), ('/live2d-rigging/', 'Live2D Rigging'), ('/custom-pngtuber-model/', 'Custom PNGTuber Model'), ('/custom-twitch-emotes/', 'Custom Twitch Emotes'),
         ('/vtuber-debut-package/', 'VTuber Debut Package'), ('/vtuber-stream-overlay/', 'Stream Overlay'), ('/custom-vtuber-logo/', 'VTuber Logo'), ('/custom-vtuber-pfp/', 'Custom PFP'),
-        ('/vtuber-pricing/', 'VTuber Pricing'), ('/vtuber-portfolio/', 'VTuber Portfolio'), ('/vtuber-commission-reviews/', 'Client Reviews'), ('/vtuber-model-cost/', 'VTuber Model Cost'), ('/how-to-commission-a-vtuber-model/', 'How to Commission'), ('/live2d-vs-pngtuber/', 'Live2D vs PNGTuber'), ('/#faq', 'FAQ'), ('/#tos', 'Terms of Service'), ('/#privacy', 'Privacy')]
+        ('/vtuber-pricing/', 'VTuber Pricing'), ('/vtuber-portfolio/', 'VTuber Portfolio'), ('/free-vtuber-assets/', 'Free VTuber Assets'), ('/vtuber-commission-reviews/', 'Client Reviews'), ('/vtuber-model-cost/', 'VTuber Model Cost'), ('/how-to-commission-a-vtuber-model/', 'How to Commission'), ('/live2d-vs-pngtuber/', 'Live2D vs PNGTuber'), ('/#faq', 'FAQ'), ('/#tos', 'Terms of Service'), ('/#privacy', 'Privacy')]
 
 def og_jpg(name):
     # share preview: 1200x630 JPG (WhatsApp, LinkedIn, iMessage and some Discord clients do not show WebP previews)
@@ -994,6 +995,54 @@ def not_found():
     return out
 
 
+# ---------------------------------------------------------------- free VTuber assets (search: "free VTube Studio items"; owner: "naikan visibilitas", 30 Dec 2026)
+def free_assets():
+    shop = json.load(open(os.path.join(ROOT, 'shop.json'), encoding='utf-8'))
+    items = [x for x in shop['items'] if x.get('file') and not x.get('price')]
+    n, phys = len(items), sum(1 for x in items if x.get('physics'))
+    cards = ''.join(
+        f'<figure><img src="/{x["thumb"]}" srcset="/{x["thumb"]} 600w, /{x["img"]} 1200w" sizes="(max-width:560px) 46vw, 280px" alt="{e(x["name"])}, free VTube Studio item by KeikoArts" width="600" height="450" loading="lazy">'
+        f'<figcaption><b>{e(x["name"])}</b><span>{"VTube Studio item with physics" if x.get("physics") else "VTube Studio item"}</span><a class="btn btn-pink" rel="nofollow" href="/?asset={x["id"]}#shop">Download free</a></figcaption></figure>'
+        for x in items)
+    body = f"""  <section class="wrap phero">
+    <div>
+      <p class="eyebrow">Free VTuber assets</p>
+      <h1 class="serif">Free VTube Studio items</h1>
+      <p class="lead">{n} items drawn and rigged by hand, free for members of my Discord server: hats, headphones, a cat mouth mask, a heart frame and more. Download, drop the folder into VTube Studio and use it on your stream.</p>
+      <div class="btns"><a class="btn btn-pink arrow" href="#items">See the free items</a><a class="btn btn-ghost" href="https://discord.gg/FbgWxMPjf?ref=assets" target="_blank" rel="noopener">Join the Discord</a></div>
+      <div class="facts"><span><b>{n}</b> free items</span><span><b>{phys}</b> with physics</span><span>For stream and videos</span></div>
+    </div>
+    <figure class="fit">{img("free-vtuber-assets", eager=True, sizes="(max-width:820px) 92vw, 480px")}</figure>
+  </section>
+
+  <section class="sec" id="items"><div class="wrap">
+    <h2>Free items</h2>
+    <div class="assets">{cards}</div>
+    <p class="note">Free for personal use on stream and in videos. Please don't resell the files.</p>
+  </div></section>
+
+  <section class="sec"><div class="wrap">
+    <h2>How to add them to VTube Studio</h2>
+    <div class="grid">
+      <div class="box"><h3>1. Download</h3><p>Join my Discord server, tap Download on an item and unzip the file.</p></div>
+      <div class="box"><h3>2. Copy the folder</h3><p>Put the whole folder into VTube Studio's <b>Items</b> folder, next to the Live2DModels folder.</p></div>
+      <div class="box"><h3>3. Place it</h3><p>Open the items list in VTube Studio, pick the item and place it on your model. You can pin it so it follows you.</p></div>
+    </div>
+    <p class="note">New to VTube Studio? See <a href="/vtube-studio-setup/">how to set up your model</a>.</p>
+  </div></section>
+{cta("Want an item made just for your model?", "Tell me what you have in mind, or ask on Discord first. It is free to ask.", "Custom Inquiry", "Ask for a custom item")}"""
+    faq = [
+        ('Are these VTube Studio items really free?', f'Yes. All {n} items cost nothing. They are a gift for members of my Discord server, so join it first, then download.'),
+        ('Can I use them on stream and in videos?', 'Yes, they are free for personal use on stream and in videos. Please do not resell the files.'),
+        ('What is in the download?', 'A .zip with one folder that holds the Live2D item: the model, its texture and settings files. VTube Studio reads that folder as an item.'),
+        ('Do they work with my model?', 'An item is separate from your model, so you place it where you want it, whatever model you use in VTube Studio.'),
+        ('Can you make a custom item for me?', 'Yes. Send a <a href="/?order=Custom%20Inquiry">Custom Inquiry</a> or ask on <a href="https://discord.gg/FbgWxMPjf" target="_blank" rel="noopener">Discord</a>.'),
+    ]
+    title = 'Free VTube Studio Items and VTuber Assets'
+    desc = f'Free hand-drawn VTube Studio items for VTubers: hats, headphones, a cat mouth mask, a heart frame and more. Free for members of the KeikoArts Discord server.'
+    return page('free-vtuber-assets', title + ' | KeikoArts', desc, 'Free VTuber assets', 'Free VTuber assets', body, faq,
+                'free-vtuber-assets', 'Custom Inquiry', eyebrow='KeikoArts · free VTuber assets')
+
 # ---------------------------------------------------------------- guides (long-tail search pages)
 GUIDES = [('/vtuber-model-cost/', 'How much does a VTuber model cost?', 'Prices by size, extras and packages'),
           ('/how-to-commission-a-vtuber-model/', 'How to commission a VTuber model', 'Step by step, from idea to stream'),
@@ -1316,7 +1365,7 @@ def guide_vts():
       <li><b>Test expressions and toggles.</b> Your hotkeys are already set in the VTube Studio file. Try each one and change the keys to ones you like.</li>
       <li><b>Add the model to OBS.</b> In OBS, add a Game Capture source, choose VTube Studio and tick "Allow Transparency". Place the model over your game or background.</li>
     </ol>
-    <p class="note">Every Live2D model from KeikoArts comes with a VTube Studio file, so blinking, lip-sync, physics and hotkeys work as soon as you import it.</p>
+    <p class="note">Every Live2D model from KeikoArts comes with a VTube Studio file, so blinking, lip-sync, physics and hotkeys work as soon as you import it. Want something to try first? Grab my <a href="/free-vtuber-assets/">free VTube Studio items</a>.</p>
   </div></section>
 
   <section class="sec"><div class="wrap">
@@ -1533,6 +1582,7 @@ def reviews_page():
     desc = f'{n} real reviews from KeikoArts clients, {avg:.2f} out of 5: VTuber models, Live2D rigging, PNGTubers, pets and logos. Copied word for word from paid, finished commissions.'
     return page('vtuber-commission-reviews', title, desc, 'Client Reviews', 'Client reviews', body, faq, GALLERY["VTuber"][0], '')
 PAGES['vtuber-commission-reviews'] = reviews_page
+PAGES['free-vtuber-assets'] = free_assets
 for slug_, fn in PAGES.items():
     os.makedirs(os.path.join(ROOT, slug_), exist_ok=True)
     _out = fn(); _cb = review_block(slug_) + client_block(slug_)
@@ -1544,7 +1594,7 @@ open(os.path.join(ROOT, '404.html'), 'w', encoding='utf-8').write(not_found())
 urls = [('', '1.0')] + [(s + '/', '0.8') for s in PAGES]
 def page_images(u):   # artwork shown on a page, for the image sitemap (Google Images)
     src = open(os.path.join(ROOT, u, 'index.html') if u else os.path.join(ROOT, 'index.html'), encoding='utf-8').read()
-    names = re.findall(r'images/([a-z0-9-]+)\.webp', src)
+    names = re.findall(r'images/((?:shop/)?[a-z0-9-]+)\.webp', src)
     if not u: names += [n for v in GALLERY.values() for n in v]
     out = []
     for n in names:
@@ -1571,6 +1621,9 @@ llms = f"""# KeikoArts (keikoartist.com)
 - Payment: PayPal (card or PayPal balance), in full, 50/50, or 3 parts for orders above $150
 - Questions before ordering: Discord {'https://discord.gg/FbgWxMPjf'} or the live chat on the website (usually replies within 6 hours, WIB / GMT+7)
 - Merch / commercial rights: +$30 for any service. Rush delivery: +25%.
+
+## Free VTuber assets
+- 9 free VTube Studio items (hats, headphones, a cat mouth mask, a heart frame and more), free for members of the KeikoArts Discord: {SITE}free-vtuber-assets/
 
 ## Prices
 - Live2D VTuber model: {_pk('VTuber')}
