@@ -1091,11 +1091,11 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-notify]');
     items.forEach(x=>names[x.id]=x.name);
     g.innerHTML=items.map(x=>`<div class="sh-it"><img src="${esc(x.thumb)}" alt="${esc(x.name)}, free VTube Studio item by KeikoArts" width="600" height="450" loading="lazy"><div class="sh-b"><span><b>${esc(x.name)}</b><small>Free</small></span><a class="sh-add" href="${url(x.id)}" data-sid="${esc(x.id)}">Download</a></div></div>`).join('');
     // coming back from the Discord check
-    const q=new URLSearchParams(location.search),r=q.get('assets'),id=q.get('dl'),want=q.get('asset');
-    // "Download free" on /free-vtuber-assets/ opens this item's dialog here (?asset=<id>), so the Discord step stays the same
-    if(!r&&want&&names[want]){q.delete('asset');try{history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:'')+'#shop');}catch(_){}
+    const q=new URLSearchParams(location.search),r=q.get('assets'),id=q.get('dl'),want=(location.hash.match(/^#get-([a-z0-9-]+)$/)||[])[1];
+    // "Download free" on /free-vtuber-assets/ opens this item's dialog here (/#get-<id>, a fragment so search engines see one homepage URL), so the Discord step stays the same
+    if(!r&&want&&names[want]){try{history.replaceState(null,'',location.pathname+location.search+'#shop');}catch(_){}
       prep(want);if(cfg.on&&cfg.member){dl.href=url(want);dl.setAttribute('download','');dl.firstChild.textContent='2 · Download ';setDl(true);msg('Welcome back, member ♡ Your download is ready.');}
-      openDlg();}
+      $('#shop').scrollIntoView();openDlg();}
     if(r){try{history.replaceState(null,'',location.pathname+'#shop');}catch(_){}
       if(id&&names[id])prep(id);
       if(r==='ok'){cfg.member=true;if(id&&names[id]){stat();location.href=url(id);}msg('<b>Welcome, member ♡</b> Your download is starting. All free assets are unlocked on this device for 30 days.');if(id&&names[id]){setDl(true);dl.href=url(id);dl.firstChild.textContent='2 · Download again ';}openDlg();}

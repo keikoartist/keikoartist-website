@@ -1002,7 +1002,7 @@ def free_assets():
     n, phys = len(items), sum(1 for x in items if x.get('physics'))
     cards = ''.join(
         f'<figure><img src="/{x["thumb"]}" srcset="/{x["thumb"]} 600w, /{x["img"]} 1200w" sizes="(max-width:560px) 46vw, 280px" alt="{e(x["name"])}, free VTube Studio item by KeikoArts" width="600" height="450" loading="lazy">'
-        f'<figcaption><b>{e(x["name"])}</b><span>{"VTube Studio item with physics" if x.get("physics") else "VTube Studio item"}</span><a class="btn btn-pink" rel="nofollow" href="/?asset={x["id"]}#shop">Download free</a></figcaption></figure>'
+        f'<figcaption><b>{e(x["name"])}</b><span>{"VTube Studio item with physics" if x.get("physics") else "VTube Studio item"}</span><a class="btn btn-pink" href="/#get-{x["id"]}">Download free</a></figcaption></figure>'
         for x in items)
     body = f"""  <section class="wrap phero">
     <div>
