@@ -2491,7 +2491,7 @@ body.ny header:not(.kc-head)::after{content:"";position:absolute;left:0;right:0;
    ========================================================== */
 const KA_STAT=e=>{try{if(/dryrun=1/.test(location.search)||!location.protocol.startsWith('http'))return;const q=new URLSearchParams(location.search),r=document.referrer?new URL(document.referrer).hostname:'';const s=q.get('ref')||q.get('utm_source')||(r&&r!==location.hostname?r:'');navigator.sendBeacon('stats-api.php',new Blob([JSON.stringify({e,p:location.pathname,s})],{type:'application/json'}));}catch(_){}};   // anonymous visit counter (no cookies), daily summary in Discord
 KA_STAT('view');
-const SEASON = { christmas: true, until: "2027-01-07", orderBy: "2026-12-04",
+const SEASON = { christmas: false, until: "2027-01-07", orderBy: "2026-12-04",
   newYear: { from: "2026-12-25", until: "2027-01-31", bonus: "stream background" } };   // New Year bonus (owner, 4 Dec 2026): free stream background with every VTuber order (VTuber service only, not packages), WIB dates; the server (order-api.php NEWYEAR_*) adds the $0 line itself   // orderBy: last day to order for delivery before Christmas (max 3 weeks)   // tema Natal: salju, topi Santa di logo, garis permen. Matikan: christmas:false (mati otomatis setelah tanggal until)
 const SLOTS = { open: true, text: "Commissions open", start: "I can start right away",
   per: {"VTuber": 5, "VTuber Packages": 3, "PNGTuber": 4, "Chibi VTuber": 4, "VTuber Pet": 4, "Emotes": 10, "Custom PFP": 6, "Banner": 6, "VTuber Logo": 6, "Stream Overlay": 4, "Background": 4} };   // slot tersisa per layanan (owner: VTuber 5). 0 = "Fully booked"   // status komisi di hero. Tutup: { open: false, text: "Commissions closed" }
