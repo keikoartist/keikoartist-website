@@ -42,6 +42,8 @@ jobs:
           for u in http://keikoartist.com/ https://www.keikoartist.com/ http://www.keikoartist.com/live2d-rigging/ https://keikoartist.com/index.html https://keikoartist.com/custom-vtuber-model; do
             r=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$u"); chk "$u" "$r"; done
           f=$(curl -sL -o /dev/null -w '%{http_code} %{url_effective} (%{num_redirects} redirects)' --max-redirs 5 http://www.keikoartist.com/vtuber-pricing/); chk "final" "$f"
+          x=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' 'https://keikoartist.com/christmas/?ref=x'); chk "old Christmas page (expect 301 to the homepage)" "$x"
+          [ "$x" = '301 https://keikoartist.com/?ref=x' ] || ok=0
           echo "$f" | grep -q '^200 https://keikoartist.com/vtuber-pricing/' || ok=0
           n=$(curl -s -w ' %{http_code}' https://keikoartist.com/this-page-does-not-exist | grep -o '<title>[^<]*</title>\|[0-9]*$' | tr '\n' ' '); chk "404 page" "$n"
           for u in https://keikoartist.com/admin/ 'https://keikoartist.com/?ref=test' https://keikoartist.com/sitemap.xml https://keikoartist.com/.well-known/security.txt; do

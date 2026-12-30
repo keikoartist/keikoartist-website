@@ -14,6 +14,8 @@ RewriteCond %{HTTP_HOST} ^www\. [NC]
 RewriteRule ^(.*)$ https://keikoartist.com/$1 [R=301,L,NE]
 RewriteCond %{THE_REQUEST} \s/+index\.html[?\s] [NC]
 RewriteRule ^index\.html$ https://keikoartist.com/ [R=301,L]
+# Christmas page removed (owner, 30 Dec 2026): links shared earlier (/christmas/?ref=...) go to the homepage, ?ref= kept
+RewriteRule ^christmas(/.*)?$ https://keikoartist.com/ [R=301,L]
 # Old image names -> new SEO names (renamed Nov 2026)
 RewriteRule ^images/av\-vtuber\-dragon\.webp$ /images/vtuber-avatar-dragon.webp [R=301,L]
 RewriteRule ^images/av\-vtuber\-maid\.webp$ /images/vtuber-avatar-maid.webp [R=301,L]
