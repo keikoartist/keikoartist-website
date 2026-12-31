@@ -877,7 +877,7 @@ def portfolio():
             capt = CAPTION.get(n, cap)
             parts = capt.split(' · ')
             sub = f'<span class="wtag soft">{e(parts[1])}</span>' if len(parts) > 1 else ''
-            sizes = "(max-width:560px) 94vw, 560px" if wide else "(max-width:560px) 94vw, (max-width:900px) 46vw, 380px"
+            sizes = "(max-width:560px) 94vw, 560px" if wide else "(max-width:600px) 40vw, (max-width:900px) 46vw, 380px"   # two columns on phones: the picture is about 40% of the screen
             if os.path.exists(os.path.join(ROOT, 'images', n + '.mp4')):   # animated work as a small looping video (the animated WebP is 4x bigger)
                 media = (f'<div class="wimg"><video class="autoloop" src="/images/{n}.mp4" poster="/images/{n}-poster.webp" muted loop playsinline preload="none" width="{w}" height="{h}" aria-label="{e(ALT.get(n, capt))}"></video></div>'
                          '<script>(function(){var v=document.currentScript.previousElementSibling.querySelector("video");if(!("IntersectionObserver"in window)||matchMedia("(prefers-reduced-motion: reduce)").matches)return;new IntersectionObserver(function(es){es.forEach(function(x){if(x.isIntersecting)v.play().catch(function(){});else v.pause();})},{rootMargin:"200px"}).observe(v);})();</script>')
@@ -902,8 +902,30 @@ def portfolio():
                  "bs.forEach(function(b){var on=b.getAttribute('data-f')===f;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});out.textContent='Showing '+n+(n===1?' work':' works');}"
                  "bs.forEach(function(b){b.addEventListener('click',function(){var f=b.getAttribute('data-f');set(f);history.replaceState(null,'',f==='all'?location.pathname:'#'+f);});});"
                  "var h=location.hash.slice(1);if(h&&bs.some(function(b){return b.getAttribute('data-f')===h;})){set(h);setTimeout(function(){document.getElementById('works').scrollIntoView();var o=document.querySelector('.wf.on'),w=o&&o.parentNode;if(w)w.scrollLeft=o.offsetLeft-(w.clientWidth-o.offsetWidth)/2;},50);}})();")
-    hero_img = img(GALLERY["VTuber"][0], eager=True)
-    body = ('  <section class="wrap phero">\n    <div>\n      <p class="eyebrow">Portfolio</p>\n'
+    # tap a picture: full-size view (old browsers without <dialog> open the picture file as before)
+    zoom_html = ('<dialog class="zoom" id="zoom" aria-label="Portfolio viewer"><button type="button" class="z-x" aria-label="Close">✕</button>'
+                 '<button type="button" class="z-nav z-prev" aria-label="Previous work">‹</button>'
+                 '<figure><div class="z-media"></div><figcaption><span id="zCap"></span><span id="zCount"></span></figcaption></figure>'
+                 '<button type="button" class="z-nav z-next" aria-label="Next work">›</button>'
+                 '<a class="btn btn-pink z-order" id="zOrder" rel="nofollow" href="/?order">Order similar</a></dialog>')
+    zoom_js = ("(function(){var d=document.getElementById('zoom'),g=document.getElementById('wgrid');if(!d||!d.showModal)return;var box=d.querySelector('.z-media'),list=[],i=0,x0=null;"
+               "function show(){var c=list[i],a=c.querySelector('a.wimg'),v=c.querySelector('video.autoloop'),m;box.textContent='';"
+               "if(a){m=new Image();m.src=a.getAttribute('href');m.alt=a.querySelector('img').alt;}"
+               "else{m=document.createElement('video');m.src=v.getAttribute('src');m.poster=v.getAttribute('poster');m.muted=true;m.loop=true;m.autoplay=true;m.playsInline=true;m.setAttribute('aria-label',v.getAttribute('aria-label'));}"
+               "box.appendChild(m);var s=c.querySelector('.wtag.soft'),t=c.querySelector('h3').textContent;document.getElementById('zCap').textContent=s&&s.textContent.toLowerCase()!==c.querySelector('.wtag').textContent.toLowerCase()?t+' · '+s.textContent:t;document.getElementById('zCount').textContent=list.length>1?(i+1)+' / '+list.length:'';"
+               "document.getElementById('zOrder').href=c.querySelector('.wgo').getAttribute('href');d.classList.toggle('single',list.length<2);}"
+               "function step(k){if(list.length<2)return;i=(i+k+list.length)%list.length;show();}"
+               "g.addEventListener('click',function(e){var m=e.target.closest('a.wimg,video.autoloop');if(!m||e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();"
+               "list=[].filter.call(g.children,function(c){return !c.hidden&&c.querySelector('a.wimg,video.autoloop');});i=list.indexOf(m.closest('.wcard'));if(i<0)return;show();d.showModal();});"
+               "d.querySelector('.z-x').onclick=function(){d.close();};d.querySelector('.z-prev').onclick=function(){step(-1);};d.querySelector('.z-next').onclick=function(){step(1);};"
+               "d.addEventListener('click',function(e){if(e.target===d||e.target===box||e.target.tagName==='FIGURE')d.close();});"
+               "d.addEventListener('keydown',function(e){if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1);});"
+               "d.addEventListener('touchstart',function(e){x0=e.touches.length===1?e.touches[0].clientX:null;},{passive:true});"
+               "d.addEventListener('touchend',function(e){if(x0===null)return;var dx=e.changedTouches[0].clientX-x0;x0=null;if(Math.abs(dx)>40)step(dx<0?1:-1);},{passive:true});"
+               "d.addEventListener('close',function(){box.textContent='';});})();")
+    hero_img = ('<picture style="display:contents"><source media="(max-width:600px)" srcset="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">'
+                + img(GALLERY["VTuber"][0], eager=True) + '</picture>')   # phones hide it (.phero-pf), so they do not download it
+    body = ('  <section class="wrap phero phero-pf">\n    <div>\n      <p class="eyebrow">Portfolio</p>\n'
             '      <h1 class="serif">VTuber &amp; Live2D Art Portfolio</h1>\n'
             '      <p class="lead">VTuber models, Live2D rigging, PNGTubers, pets, emotes, banners, logos and illustrations made by Team Keiko. Every piece was drawn from scratch. Tap an image to see it full size.</p>\n'
             '      <div class="btns"><a class="btn btn-pink arrow" rel="nofollow" href="/?order">Start a project</a><a class="btn btn-ghost" href="/vtuber-pricing/">See prices</a></div>\n'
@@ -914,6 +936,7 @@ def portfolio():
             f'    <p class="wcount" id="wcount" aria-live="polite">Showing {total} works</p>\n'
             f'    <div class="wgrid" id="wgrid">{"".join(cards)}</div>\n  </div></section>\n'
             f'  <script>{filter_js}</script>\n'
+            f'  {zoom_html}<script>{zoom_js}</script>\n'
             + related("/vtuber-portfolio/") + '\n'
             + cta("Want something like this?", "Tell me your idea and see your total before you pay.", "", "Start a project"))
     faq = [
@@ -1540,7 +1563,7 @@ def client_block(slug):
     cards = ''.join(f'<figure class="xpc"><blockquote>“{e(p["text"])}”</blockquote><span class="xpc-svc">{e(p["svc"])}</span>'
                     f'<a href="https://x.com/{p["user"]}/status/{p["id"]}" target="_blank" rel="noopener">{_XS}<span><b>{e(p["name"])}</b> @{p["user"]}<small>{e(p["date"])} · View post on X</small></span></a></figure>' for p in ps)
     return (f'\n  <section class="sec xpc-sec"><div class="wrap"><h2>{"What clients posted on X" if len(ps) > 1 else "A client posted on X"}</h2>'
-            f'<p>Real posts by VTubers about their KeikoArts commissions. Open them on X to see for yourself.</p><div class="xpc-grid">{cards}</div></div></section>\n')
+            f'<p>Real posts by VTubers about their KeikoArts commissions. Open them on X to see for yourself.</p><div class="xpc-grid{" xpc-row" if slug == "vtuber-portfolio" else ""}">{cards}</div></div></section>\n')
 # Client reviews on service pages (owner, 4 Dec 2026): read from the homepage #reviews cards. Reviews tagged data-svc for the
 # page's service come first (labelled with the service); the rest are recent studio reviews. Never per-service scores.
 REVIEWS = []
