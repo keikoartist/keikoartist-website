@@ -253,3 +253,10 @@ body.xmas header::after{height:2px!important;bottom:-2px!important}
 @media (max-width:860px){.rvp-stats{grid-template-columns:1fr 1fr}.rvp-bars{grid-template-columns:1fr}.rvp-bars li{grid-template-columns:150px 1fr 30px}}
 /* nothing under 13px on phones (kurasi 30 Des, item 23) */
 @media (max-width:820px){.crumbs,.eyebrow,.facts span,.tbl thead th,.tbl small,.gallery figcaption,.copy,.wtag,.pr-price small,.pr-lines li small,.pr-adds-l,.pr-add,.xpc-svc,.rvp-tags li{font-size:13px}}
+/* service pages on phones and small tablets (kurasi 30 Des item 22): title, artwork, order button and price first, the longer text after them */
+@media (max-width:820px){
+.phero-art{display:flex;flex-direction:column;align-items:stretch;gap:0}.phero-art>div{display:contents}
+.phero-art figure{order:1;aspect-ratio:auto;max-height:none;margin:2px 0 18px;background:#fff}
+.phero-art figure img,.phero-art figure video{height:auto;max-height:min(440px,calc(100vw - 32px));max-height:min(440px,calc(100vw - 32px),max(260px,48svh))}
+.phero-art .btns{order:2;margin-top:0}.phero-art .facts{order:3;margin-top:14px}.phero-art .xmas-pill{order:4;align-self:flex-start;margin:12px 0 0}.phero-art .lead{order:5;margin-top:18px}.phero-art .style-line{order:6}
+}

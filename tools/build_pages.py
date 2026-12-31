@@ -319,7 +319,7 @@ REVISIONS = 'Small revisions are free and unlimited at the sketch stage, plus 2 
 # ---------------------------------------------------------------- 1. custom VTuber model
 def custom_vtuber():
     vtubers = [x for x in GALLERY['VTuber']]
-    body = f'''  <section class="wrap phero">
+    body = f'''  <section class="wrap phero phero-art">
     <div>
       <p class="eyebrow">VTuber model commission</p>
       <h1 class="serif">Custom VTuber Model Commission</h1>
@@ -406,7 +406,7 @@ def custom_vtuber():
 
 # ---------------------------------------------------------------- 2. Live2D rigging
 def rigging():
-    body = f'''  <section class="wrap phero">
+    body = f'''  <section class="wrap phero phero-art">
     <div>
       <p class="eyebrow">Live2D rigging commission</p>
       <h1 class="serif">Live2D Rigging for VTuber Models</h1>
@@ -478,7 +478,7 @@ def pngtuber():
     pk = {p[0]: p for p in P['packages']}
     pad = {a[0]: a[1] for a in P['addons']}
     imgs = GALLERY['PNGTuber']
-    body = f'''  <section class="wrap phero">
+    body = f'''  <section class="wrap phero phero-art">
     <div>
       <p class="eyebrow">PNGTuber commission</p>
       <h1 class="serif">Custom PNGTuber Commissions</h1>
@@ -554,7 +554,7 @@ def emotes():
     imgs = GALLERY['Emotes']
     # still image on top (fast, works as a link preview); the animated set stays in the gallery below (lazy, small version)
     hero = next((x for x in imgs if 'animated' not in x), imgs[0])
-    body = f"""  <section class="wrap phero">
+    body = f"""  <section class="wrap phero phero-art">
     <div>
       <p class="eyebrow">Twitch emote commission</p>
       <h1 class="serif">Custom Twitch Emote Commissions</h1>
@@ -673,7 +673,7 @@ def svc_page(slug, key, h1, title, eyebrow, lead2, faq_x):
     pk = S['packages']
     facts = f'<span>From <b>{money(low)}</b></span><span>About <b>{e(S["eta"])}</b></span><span><b>{len(pk)}</b> option{"s" if len(pk) > 1 else ""}</span>'
     order = '/?order=' + key.replace(' ', '%20')
-    body = f"""  <section class="wrap phero">
+    body = f"""  <section class="wrap phero phero-art">
     <div>
       <p class="eyebrow">{e(eyebrow)}</p>
       <h1 class="serif">{e(h1)}</h1>
@@ -785,7 +785,7 @@ def lang_page(l):
     rows = ''.join(f'<tr><td>{e(L["sizes"][i])}</td><td class="num">{money(pk[i])}</td><td class="num"><b>{money(pk[3 + i])}</b></td><td class="num">{money(pk[6 + i])}</td></tr>' for i in range(3))
     more = ''.join(f'<div class="box"><h3>{e(n)}</h3><p>{L["from_"].capitalize()} <b>{money(SERVICES[k].get("from") or min(x[1] for x in SERVICES[k]["packages"]))}</b></p></div>' for k, n in L['more'])
     hero = 'custom-vtuber-model-keikoarts' if os.path.exists(os.path.join(ROOT, 'images', 'custom-vtuber-model-keikoarts.webp')) else GALLERY['VTuber'][0]
-    body = f"""  <section class="wrap phero">
+    body = f"""  <section class="wrap phero phero-art">
     <div>
       <p class="eyebrow">{e(L["eyebrow"])}</p>
       <h1 class="serif">{e(L["h1"])}</h1>
