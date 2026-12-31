@@ -541,7 +541,7 @@ body:has(.lb.show) .fab-order{display:none}
 .sd-track div{flex:0 0 100%;scroll-snap-align:start;background:center/contain no-repeat;cursor:zoom-in}
 .sd-media .gal-btn{opacity:.9}
 .sd-prev{left:10px}.sd-next{right:10px}
-.sd-body{padding:26px 26px 24px;display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 48px);overflow-y:auto}
+.sd-body{padding:26px 26px 0;display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 48px);overflow-y:auto}
 .sd-body h3{font-size:28px;padding-right:36px}
 .sd-about{color:var(--muted);font-size:14px}
 .sd-body h4{font-size:13px;font-weight:600;margin-top:4px}
@@ -552,9 +552,13 @@ body:has(.lb.show) .fab-order{display:none}
 .sd-meta{display:flex;gap:16px;font-size:12.5px;color:var(--muted)}
 .sd-meta b{color:var(--ink);font-weight:600}
 .sd-body .tiers{font-size:13px}.sd-body .tiers table{font-size:13px}
-.sd-order{align-self:flex-start;margin-top:6px}
+.sd-foot{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:auto -26px 0;padding:12px 26px calc(12px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);box-shadow:0 -8px 18px rgba(122,40,70,.07)}
+.sd-foot .sd-meta{flex-direction:column;gap:2px;min-width:0;font-size:13px}
+.sd-order{flex:0 0 auto}
 .sd .sd-big{font-family:"KDigits","DM Serif Display",serif;color:var(--pink);font-size:22px}
-@media (max-width:820px){.sd-box{grid-template-columns:1fr}.sd-track{min-height:0;aspect-ratio:1/1}.sd-body{max-height:none;padding:20px}}
+@media (max-width:820px){.sd-box{grid-template-columns:1fr;overflow:clip}.sd-track{min-height:0;aspect-ratio:1/1}.sd-body{max-height:none;overflow:visible;padding:20px 20px 0}.sd-foot{bottom:-24px;gap:10px;margin-left:-20px;margin-right:-20px;padding-left:18px;padding-right:18px}.sd-order{padding:12px 14px;gap:8px}}
+/* desktop: the text column starts under the close button, so scrolled text never runs behind it */
+@media (min-width:821px){.sd-body{margin-top:48px;padding-top:0;max-height:calc(100vh - 96px)}}
 body:has(.sd.show) .fab-order{display:none}
 
 /* no-crop previews (uniform boxes, full artwork visible) */
@@ -843,6 +847,8 @@ main>section#tos{padding-top:0}
 .fw .work img{width:100%;height:100%;object-fit:contain;padding:12px 10px 34px}
 .fw .work.fw-wide{grid-column:span 2;background:#f3ecff}
 .fw .work .tag{display:inline-block;left:12px;bottom:10px;font-family:Poppins,sans-serif;font-size:11.5px;font-weight:500;padding:4px 12px;border:1px solid var(--line)}
+/* phones and tablets show the video controls at the bottom, so the label moves to the top there (app.js uses the same 820px) */
+@media (max-width:820px){.fw .work.rig .tag{top:10px;bottom:auto}}
 @media (hover:hover){.fw .work:hover{transform:translateY(-4px);box-shadow:0 14px 30px rgba(122,40,70,.12)}}
 /* custom VTuber section */
 .vm-card{border-radius:20px;padding:22px}
@@ -1006,7 +1012,7 @@ body:not(.past-hero) .kc-bubble:not(:has(.kc-badge:not([hidden]))){opacity:0;poi
 .rv-tagsonly figcaption{margin:0}
 .rv-tagsonly .rv-stars{margin-left:auto;align-self:flex-start;font-size:13px;letter-spacing:2px}
 .rv-nav{display:none}
-.menu-chat{display:none}
+.menu .menu-chat{display:none}
 @media (max-width:820px){.menu.open .menu-chat{display:block;color:var(--pink);font-weight:600}}
 @media (max-width:767px){
   .rv-grid{columns:auto;display:flex;align-items:flex-start;gap:12px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;margin:0;padding:2px 0 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
@@ -2291,8 +2297,10 @@ body.vd .eyebrow::before{width:.8em;height:.8em}
       <h4>What's included</h4><ul class="sd-inc" id="sdInc"></ul>
       <p class="sd-note" id="sdNote"></p>
       <div class="sd-rv" id="sdRv"></div>
-      <div class="sd-meta" id="sdMeta"></div>
-      <button class="btn btn-pink arrow sd-order" type="button" id="sdOrder">Order now</button>
+      <div class="sd-foot">
+        <div class="sd-meta" id="sdMeta"></div>
+        <button class="btn btn-pink arrow sd-order" type="button" id="sdOrder">Order now</button>
+      </div>
     </div>
   </div>
 </div>
@@ -2620,6 +2628,6 @@ const SERVICES = {
 };
 /* ========================================================== */
 </script>
-<script src="assets/app.js?v=1d157828" defer></script>
+<script src="assets/app.js?v=6c2b27e3" defer></script>
 </body>
 </html>

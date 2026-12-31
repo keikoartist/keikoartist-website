@@ -1141,7 +1141,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-notify]');
   if(cur!=='USD')load().then(apply).catch(()=>{});
 })();
 // "Chat with us" in the phone menu opens the chat
-document.addEventListener('click',e=>{const a=e.target.closest('.menu-chat');if(!a)return;e.preventDefault();$('#menu').classList.remove('open');const b=$('#kcBubble');if(b)b.click();});
+document.addEventListener('click',e=>{const a=e.target.closest('.menu-chat');if(!a)return;e.preventDefault();if(a.closest('#orderModal'))closeOrder();$('#menu').classList.remove('open');const b=$('#kcBubble'),p=$('#kcPanel');if(b&&(!p||p.hidden))b.click();});
 // the floating "Order now" button appears once the hero buttons are scrolled away
 (function(){if(typeof SEASON==='undefined'||!SEASON.christmas||new Date()>=new Date(SEASON.until))return;document.body.classList.add('xmas');
   const h=document.querySelector('.hero');if(!h||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
