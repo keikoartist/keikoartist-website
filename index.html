@@ -1806,6 +1806,20 @@ body.vd header:not(.kc-head)::after{content:"";position:absolute;left:0;right:0;
 body.vd .sec-head h2::before,body.vd .eyebrow::before{content:"";display:inline-block;flex:none;width:1em;height:1em;background:linear-gradient(140deg,#f99bba 10%,#f2628f 45%,#d8365f 95%);-webkit-background-clip:border-box;background-clip:border-box;-webkit-text-fill-color:currentColor;-webkit-mask:var(--vd-heart) center/contain no-repeat;mask:var(--vd-heart) center/contain no-repeat;opacity:1}
 body.vd .eyebrow::before{width:.8em;height:.8em}
 .vd-h{display:inline-block;width:.85em;height:.85em;vertical-align:-.08em;background:linear-gradient(140deg,#f99bba 10%,#f2628f 45%,#d8365f 95%);-webkit-mask:var(--vd-heart) center/contain no-repeat;mask:var(--vd-heart) center/contain no-repeat}
+/* G. nothing under 13px on phones, part 2: order form, pop-ups, chat, invoice and error texts (kurasi 30 Des, item 23); only the logo tagline stays smaller */
+@media (max-width:820px){
+  .date-f span,.date-f small,#refDrop small,.sh-t small,.sh-t span,.sh-change,.mtot small,.sec h4 small,.sec h4::before,.opt label small,.chips label small,.switch small,.budget small,.add-note,.c-use>span,.mx-g>span,.mx-pick,.mx-pick b,.soc-hint,.c-inv-h,.c-inv p,.drop span,.ref-list li,.ref-list .up,.ref-list button,.ref-size,.ref-msg,.err,.iab,.iab button,.draft-note,.draft-note button,
+  .inv-head small,.inv-tag,.inv-meta small,.inv-meta span,.inv-t th,.inv-t tbody small,.ty-note,.ty-soc,.ty-dc span,.ty-pay span,.ty-pay small,.ty-steps li::before,
+  .tiers,.tiers table,.tiers .addons summary,.tiers .addons ul,.tiers li small,.sd-note,.sd-rv-it em,
+  .kc-badge,.kc-head span,.kc-msg small,.kc-autolbl,.kc-sys,.kc-err,.kc-contact p,.kc-ct-skip,.kc-ct-open,.gift-win small,
+  .xp-svc,.ny-chip,.bh-list small,.nc-n,.admin-pill,.admin-pill b,.sec-more .btn small{font-size:13px!important}
+  #tyPayLabel{font-size:inherit!important}
+  .nc-n{min-width:19px;height:19px;line-height:19px}
+  .xp{zoom:1}   /* the .9 zoom made these texts render under 13px */
+  .sh-t small{text-transform:none;letter-spacing:0}.c-inv-h{flex-wrap:wrap;gap:2px 10px}.c-inv-h span{white-space:nowrap}   /* keep these on whole lines at the bigger size */
+}
+@media (max-width:340px){#orderModal .mnav .btn{font-size:13px!important}}
+@media (max-width:420px){.so-l{display:none}}   /* the button says just "Send" (as under 380px already), so "Total (incl. fee)" stays on one line */
 </style>
 </head>
 <body>
@@ -2628,6 +2642,6 @@ const SERVICES = {
 };
 /* ========================================================== */
 </script>
-<script src="assets/app.js?v=6c2b27e3" defer></script>
+<script src="assets/app.js?v=963fcbd8" defer></script>
 </body>
 </html>

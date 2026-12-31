@@ -178,7 +178,8 @@ function openCheckout(){
   $('#fDetails').placeholder='Tell me about your character and anything I should know for each service ♡';
   $('#draftNote').hidden=true;go(2);
 }
-$('#svcOpts').innerHTML=Object.entries(SERVICES).map(([k,v],i)=>`<div class="opt"><input type="radio" name="svc" id="s${i}" value="${k}"><label for="s${i}">${k}<small>${v.quote?'Name your price':'From '+money(v.from)}</small></label></div>`).join('');
+// the first three are the same as the homepage's main cards; the rest keep the SERVICES order
+$('#svcOpts').innerHTML=Object.entries(SERVICES).sort((x,y)=>{const r=k=>['VTuber','VTuber Packages','PNGTuber'].indexOf(k)+1||9;return r(x[0])-r(y[0]);}).map(([k,v],i)=>`<div class="opt"><input type="radio" name="svc" id="s${i}" value="${k}"><label for="s${i}">${k}<small>${v.quote?'Name your price':'From '+money(v.from)}</small></label></div>`).join('');
 function openOrder(service){
   try{if(!sessionStorage.getItem('ka_oo')){sessionStorage.setItem('ka_oo','1');KA_STAT('order_open');}}catch(_){KA_STAT('order_open');}   // once per visit
   modal.classList.add('show'); modal.setAttribute('aria-hidden','false'); document.body.style.overflow='hidden';
