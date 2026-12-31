@@ -1276,7 +1276,7 @@ function showThanks(last){
   if(last){$('#tyRefId').textContent=last.id;$('#tyRef').hidden=false;
     $('#tySummary').innerHTML=last.rows.filter(r=>!((r[0]==='Discord'||r[0]==='Social')&&r[1]==='-')).map(([a,b])=>`<div><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join('');$('#tySummary').hidden=false;}
   const payNow=last&&last.payUrl&&last.due>0;
-  if(payNow){$('#tyPay').hidden=false;$('#tyPayAmt').textContent=money2(last.due);$('#tyPayInfo').textContent=planLabel(last.plan)+' · Request '+last.id;$('#tyPayBtn').href=last.payUrl;$('#tyPayLabel').textContent='Pay '+money2(last.due)+' with PayPal';}
+  if(payNow){$('#tyPay').hidden=false;$('#tyPayAmt').textContent=money2(last.due);$('#tyPayInfo').textContent=planLabel(last.plan)+' · Order ID '+last.id;$('#tyPayBtn').href=last.payUrl;$('#tyPayLabel').textContent='Pay '+money2(last.due)+' with PayPal';}
   const inv=last&&last.inv;
   if(inv){
     const custom=inv.custom!==undefined?!!inv.custom:true;
