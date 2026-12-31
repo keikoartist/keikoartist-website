@@ -116,7 +116,9 @@ jobs:
                   out.append(f"CUSTOM OK {st['t']} {st['id']} {st['sum'].split(chr(10))[-1]} [{st['w']}]")
                   await pg.locator('#tyModal [data-tyclose]').first.click()
                   if 'dryrun=1' not in pg.url: raise Exception('test mode lost after closing: '+pg.url)
-                  steps.append('vtuber form'); await pg.evaluate("openOrder('VTuber')"); await pg.click('label[for=mt1]'); await pg.click('label[for=ms1]'); await pg.click('label[for=a0]'); await pg.click('label[for=pp2]')
+                  steps.append('vtuber form'); await pg.evaluate("openOrder('VTuber')"); await pg.wait_for_selector('#sd.show', timeout=8000); await pg.click('label[for=sdp4]'); await pg.click('#sdOrder'); await pg.wait_for_selector('#orderModal.show', timeout=8000)   # the model is chosen in the pop-up first (Half body, Art + Rig)
+                  assert await pg.is_checked('#mt1') and await pg.is_checked('#ms1'), 'the form does not have the chosen model'
+                  await pg.click('label[for=a0]'); await pg.click('label[for=pp2]')
                   await pg.fill('#fDetails','Automated test'); await pg.fill('#fName','Test'); await pg.fill('#fEmail','test@example.com'); await pg.fill('#fDiscord','tester')
                   await pg.check('#agree'); await pg.click('#sendBtn')
                   await pg.wait_for_selector('#tyModal.show',timeout=90000)

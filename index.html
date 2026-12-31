@@ -558,7 +558,7 @@ body:has(.lb.show) .fab-order{display:none}
 .sd-foot .sd-meta{flex-direction:column;gap:2px;min-width:0;font-size:13px}
 .sd-order{flex:0 0 auto}
 .sd .sd-big{font-family:"KDigits","DM Serif Display",serif;color:var(--pink);font-size:22px}
-/* packages as choices (VTuber Packages): choose one, then the order form opens with it */
+/* the options as choices: choose one, then the order form opens with it */
 .sd.over{z-index:101}
 .sd-pk{display:grid;gap:8px;margin-bottom:10px}
 .sd-body .sd-pk h4{font-size:15px;margin:2px 0 0}
@@ -570,6 +570,15 @@ body:has(.lb.show) .fab-order{display:none}
 .sd-pk .opt input:checked+label::before{border:6px solid var(--btn-pink)}
 .sd-pk .opt input:focus-visible+label{outline:2px solid var(--pink-2);outline-offset:2px}
 .sd-pk.need .opt label{border-color:var(--pink)}
+.sd-pk{scroll-margin-top:16px}
+.sd .ny-badge{padding-left:9px;padding-right:9px}
+/* VTuber: three kinds, each with its three sizes */
+.sd-mx{display:grid;gap:6px;margin-bottom:4px}
+.sd-mx p{margin:0;font-size:13px;line-height:1.45;color:var(--muted)}
+.sd-mx p b{font-size:14px;font-weight:600;color:var(--ink)}
+.sd-mx>div{display:flex;flex-wrap:wrap;gap:8px}.sd-mx>div>.opt{flex:1 1 calc((100% - 17px)/3)}   /* three beside each other; a price that is too long (other currencies) moves a button to the next line */
+.sd-pk .sd-mx .opt label{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:8px 4px;min-height:54px;text-align:center;line-height:1.35}
+.sd-pk .sd-mx .opt label::before{content:none}.sd-pk .sd-mx .opt label em{white-space:nowrap}
 @media (hover:hover){.sd-pk .opt label:hover{border-color:var(--pink)}}
 @media (max-width:820px){.sd.pick .sd-media{display:none}}   /* phones, opened by an order button: straight to the packages */
 @media (max-width:480px){.sd-foot.wait .sd-meta span+span{display:none}}   /* the longer button needs the room */
@@ -2659,6 +2668,6 @@ const SERVICES = {
 };
 /* ========================================================== */
 </script>
-<script src="assets/app.js?v=5a774aa8" defer></script>
+<script src="assets/app.js?v=f4e9fe58" defer></script>
 </body>
 </html>

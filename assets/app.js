@@ -180,13 +180,19 @@ function openCheckout(){
 }
 // the first three are the same as the homepage's main cards; the rest keep the SERVICES order
 $('#svcOpts').innerHTML=Object.entries(SERVICES).sort((x,y)=>{const r=k=>['VTuber','VTuber Packages','PNGTuber'].indexOf(k)+1||9;return r(x[0])-r(y[0]);}).map(([k,v],i)=>`<div class="opt"><input type="radio" name="svc" id="s${i}" value="${k}"><label for="s${i}">${k}<small>${v.quote?'Name your price':'From '+money(v.from)}</small></label></div>`).join('');
-// these services open the form only after a package was chosen in the detail pop-up, so nobody orders the first one by accident (owner, 31 Dec 2026)
-const PICK_FIRST=['VTuber Packages'];
-function openOrder(service,pkg){
-  if(pkg===undefined&&PICK_FIRST.includes(service)&&window.openSD){try{sessionStorage.removeItem('ka_open');}catch(_){}openSD(service,true);return;}
+// services with two or more options open the form only after one was chosen in the detail pop-up, so nobody orders the first one by accident (owner, 31 Dec 2026)
+const PICK_FIRST=Object.keys(SERVICES).filter(k=>!SERVICES[k].quote&&SERVICES[k].packages.length>1);
+function openOrder(service,pkg,then){
   try{if(!sessionStorage.getItem('ka_oo')){sessionStorage.setItem('ka_oo','1');KA_STAT('order_open');}}catch(_){KA_STAT('order_open');}   // once per visit
+  if(pkg===undefined&&PICK_FIRST.includes(service)&&window.openSD&&openSD(service,true,then)){try{sessionStorage.removeItem('ka_open');}catch(_){}return;}
   modal.classList.add('show'); modal.setAttribute('aria-hidden','false'); document.body.style.overflow='hidden';
-  if(service&&SERVICES[service]){const r=$$('input[name=svc]').find(x=>x.value===service); r.checked=true; pickService(service); const pe=pkg===undefined?null:$('#p'+pkg); if(pe)pe.checked=true; go(2);} else go(1);
+  if(service&&SERVICES[service]){const r=$$('input[name=svc]').find(x=>x.value===service); r.checked=true; pickService(service); setOption(pkg); go(2); if(then)then();} else go(1);
+}
+// ticks option number i of the current service in the form (the VTuber table is a type + a size)
+function setOption(i){
+  if(i===undefined||!svc)return;
+  if(svc.table){const r=svc.table.rows.findIndex(x=>x[1].includes(i));if(r<0)return;$('#mt'+r).checked=true;$('#ms'+svc.table.rows[r][1].indexOf(i)).checked=true;}
+  else{const e=$('#p'+i);if(e)e.checked=true;}
 }
 function closeOrder(){modal.classList.remove('show');modal.setAttribute('aria-hidden','true');document.body.style.overflow='';try{sessionStorage.removeItem('ka_open');sessionStorage.removeItem('ka_open_y');}catch(_){}}
 {let yT=0;modal.addEventListener('scroll',()=>{clearTimeout(yT);yT=setTimeout(()=>{try{if(modal.classList.contains('show'))sessionStorage.setItem('ka_open_y',String(Math.round(modal.scrollTop)));}catch(_){}},200);},{passive:true});}
@@ -231,7 +237,7 @@ function pkgSaving(i){
   const sep=parts.reduce((a,b)=>a+b,0);return isFinite(sep)&&sep>pk[1]?Math.round(sep-pk[1]):0;
 }
 const pkgDesc=(k,i)=>{const d=SERVICES[k].packages[i][2],sv=k==='VTuber Packages'?pkgSaving(i):0;return sv?d+' · Save $'+sv+' vs buying separately':d;};
-const shLine=(k,p)=>{const st=slotTxt(k),s=SERVICES[k];return (s.quote?'You name the price · 13% PayPal fee added':`${p?p[0]+' · '+money(p[1]):'From '+money(s.from)} + 13% PayPal fee · done within 3 weeks`)+(st?' · '+st:'');};
+const shLine=(k,p)=>{const st=slotTxt(k),s=SERVICES[k];return (s.quote?'You name the price · 13% PayPal fee added':`${p?p[0]+' · '+money(p[1])+(s.qty?' each':''):'From '+money(s.from)} + 13% PayPal fee · done within 3 weeks`)+(st?' · '+st:'');};
 function pickService(k){
   CART_MODE=false;EDIT_ID=null;svc=SERVICES[k]; svcName=k; cmOn=!!svc.quote;
   $('#shName').textContent=k;
@@ -299,7 +305,7 @@ function restoreDraft(k){
 }
 form.addEventListener('input',()=>{clearTimeout(draftTimer);draftTimer=setTimeout(saveDraft,400);});
 form.addEventListener('change',()=>{clearTimeout(draftTimer);draftTimer=setTimeout(saveDraft,400);});
-$('#draftClear').onclick=()=>{clearDraft();['fDetails','fDeadline','budget'].forEach(id=>$('#'+id).value='');form['Reference links'].value='';$('#draftNote').hidden=true;const i=PICK_FIRST.includes(svcName)?selIndex():-1;pickService(svcName);if(i>=0){$('#p'+i).checked=true;calc();}};
+$('#draftClear').onclick=()=>{clearDraft();['fDetails','fDeadline','budget'].forEach(id=>$('#'+id).value='');form['Reference links'].value='';$('#draftNote').hidden=true;const i=PICK_FIRST.includes(svcName)?selIndex():undefined;pickService(svcName);setOption(i);calc();};
 addEventListener('pagehide',saveDraft);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveDraft();});
 
@@ -335,7 +341,7 @@ function calc(){
   if(svc.table){const r=radioVal('mxType');
     $$('#mxSize label').forEach((l,i)=>{const sm=l.querySelector('small');if(sm)sm.textContent=money(svc.packages[svc.table.rows[r][1][i]][1]);});
     $('#mxPick').innerHTML=`You picked <b>${esc(pk[0])}</b> · ${money(pk[1])} · ${esc(pk[2])}`;}
-  if(PICK_FIRST.includes(svcName)){$('#shMeta').textContent=shLine(svcName,pk);try{sessionStorage.setItem('ka_open_p',String(selIndex()));}catch(_){}}
+  if(PICK_FIRST.includes(svcName)){$('#shMeta').textContent=shLine(svcName,pk);try{sessionStorage.setItem('ka_open_p',svcName+'|'+selIndex());}catch(_){}}
   const p3=$('#pp3'); p3.disabled=pre<150; if(p3.disabled&&p3.checked)$('#pp1').checked=true;
   const plan=$('input[name="Payment plan"]:checked').value, due=dueNow(t,plan);
   $('#fService').value=svcName;$('#fPackage').value=pk[0];$('#fQty').value=qty;
@@ -760,22 +766,28 @@ $$('.services .card').forEach(c=>{const p=c.querySelector(':scope>.price'),b=c.q
     else if(left>=11){o.innerHTML='It\'s tight. Rush delivery (+25%) takes about half the usual time, so <a href="https://discord.gg/FbgWxMPjf" target="_blank" rel="noopener">message me first</a> and I\'ll tell you if I can make it.';o.className='db-out warn';}
     else{o.innerHTML='That\'s very soon. <a href="https://discord.gg/FbgWxMPjf" target="_blank" rel="noopener">Message me on Discord</a> and we\'ll see what\'s possible, for example a PNGTuber first.';o.className='db-out no';}});
   const BRIEF='Name:\nPersonality and vibe:\nColors (hair, eyes, outfit):\nOutfit and accessories:\nMust-have details:\nExpressions I want:\nReferences (links):\nDebut date:'+'';
-  const b=$('#dbBrief');if(b)b.onclick=()=>{openOrder('VTuber');setTimeout(()=>{const f=$('#fDetails');if(f&&!f.value.trim()){f.value=BRIEF+(d.value?' '+d.value:'');f.dispatchEvent(new Event('input',{bubbles:true}));}if(f)f.scrollIntoView({block:'center'});},350);};
+  const b=$('#dbBrief');if(b)b.onclick=()=>openOrder('VTuber',undefined,()=>{setTimeout(()=>{const f=$('#fDetails');if(f&&!f.value.trim()){f.value=BRIEF+(d.value?' '+d.value:'');f.dispatchEvent(new Event('input',{bubbles:true}));}if(f)f.scrollIntoView({block:'center'});},350);});
 })();
 // service detail modal
 (function(){
-  const sd=$('#sd');let cur=null,last=null;
-  const close=()=>{sd.classList.remove('show','over','pick');sd.setAttribute('aria-hidden','true');document.body.style.overflow=modal.classList.contains('show')?'hidden':'';$$('#sdTrack video').forEach(v=>v.pause());last&&last.focus();};
-  // PICK_FIRST services: the packages are choices here and the button only leads to the form once one is chosen
+  const sd=$('#sd');let cur=null,last=null,after=null;
+  const close=()=>{after=null;sd.classList.remove('show','over','pick');sd.setAttribute('aria-hidden','true');document.body.style.overflow=modal.classList.contains('show')?'hidden':'';$$('#sdTrack video').forEach(v=>v.pause());last&&last.focus();};
+  // PICK_FIRST services: the options are choices here and the button only leads to the form once one is chosen
+  const PICK_WORD={'VTuber':'model','VTuber Packages':'package'},pickWord=()=>PICK_WORD[cur]||'option';
+  const ROW_HELP={'Art only':'the drawing as a layered PSD, for your own rigger','Art + Rig':'a moving model, ready for VTube Studio','Rig only':'I rig art you already have'};   // same words as in the order form
   const chosen=()=>{const r=$('#sdPrice input[name=sdPkg]:checked');return r?+r.value:-1;};
   const foot=()=>{const sv=SERVICES[cur],i=chosen(),wait=PICK_FIRST.includes(cur)&&i<0;
-    $('#sdMeta').innerHTML=`<span>Price: <b>${i<0?esc(basePrice):money(sv.packages[i][1])+' + 13% PayPal fee'}</b></span>${sv&&sv.eta?`<span>Estimated time: <b>${sv.eta}</b></span>`:''}`;
-    $('#sdOrder').textContent=cur==='Custom Inquiry'?'Send inquiry':wait?'Choose package':'Order now';$('#sdOrder').classList.toggle('arrow',!wait);$('.sd-foot').classList.toggle('wait',wait);};
-  const pickHtml=name=>`<div class="sd-pk" id="sdPk" role="radiogroup" aria-labelledby="sdPkH"><h4 id="sdPkH">Choose your package</h4><p class="sd-pk-m" id="sdPkM" role="alert" hidden>Pick one first, then the order form opens ♡</p>${SERVICES[name].packages.map(([n,p],i)=>`<div class="opt"><input type="radio" name="sdPkg" id="sdp${i}" value="${i}"><label for="sdp${i}"><span>${esc(n)}</span><em>${money(p)}</em><small>${esc(pkgDesc(name,i))}</small></label></div>`).join('')}</div>`;
+    $('#sdMeta').innerHTML=`<span>Price: <b>${i<0?esc(basePrice):money(sv.packages[i][1])+(sv.qty?' each':'')+' + 13% PayPal fee'}</b></span>${sv&&sv.eta?`<span>Estimated time: <b>${sv.eta}</b></span>`:''}`;
+    $('#sdOrder').textContent=cur==='Custom Inquiry'?'Send inquiry':wait?'Choose '+pickWord():'Order now';$('#sdOrder').classList.toggle('arrow',!wait);$('.sd-foot').classList.toggle('wait',wait);};
+  const pickHtml=name=>{const sv=SERVICES[name],t=sv.table;
+    const opt=(i,n,d)=>`<div class="opt"><input type="radio" name="sdPkg" id="sdp${i}" value="${i}"><label for="sdp${i}"><span>${esc(n)}</span><em>${money(sv.packages[i][1])}${sv.qty?' each':''}</em>${d?`<small>${esc(d)}</small>`:''}</label></div>`;
+    return `<div class="sd-pk" id="sdPk" role="radiogroup" aria-labelledby="sdPkH"><h4 id="sdPkH">Choose your ${pickWord()}</h4><p class="sd-pk-m" id="sdPkM" role="alert" hidden>Pick one first, then the order form opens ♡</p>`
+      +(t?t.rows.map(([r,ix],k)=>`<div class="sd-mx" role="group" aria-labelledby="sdMx${k}"><p id="sdMx${k}"><b>${esc(r)}</b>: ${esc(ROW_HELP[r]||sv.packages[ix[0]][2])}</p><div>${ix.map((i,c)=>opt(i,sizeName(t.cols[c]))).join('')}</div></div>`).join('')
+        :sv.packages.map(([n],i)=>opt(i,n,pkgDesc(name,i))).join(''))+'</div>';};
   let basePrice='';
-  const openSD=(name,pick)=>{
-    const card=[...$$('.card')].find(c=>c.querySelector('h3')?.textContent.trim()===name);if(!card)return;
-    cur=name;last=document.activeElement;const d=DETAILS[name]||{};
+  const openSD=(name,pick,then)=>{
+    const card=[...$$('.card')].find(c=>c.querySelector('h3')?.textContent.trim()===name);if(!card)return false;
+    cur=name;after=then||null;last=document.activeElement;const d=DETAILS[name]||{};
     const imgs=(GALLERY[name]||[]).map(f=>VIDEO_ART.includes(f)?{u:`images/${f}-poster.webp`,v:`images/${f}.mp4`}:{u:`images/${f}.webp`});
     $('#sdTrack').innerHTML=imgs.map((m,i)=>`<div style="background-image:url(${m.u})" data-i="${i}"${m.v?` data-v="${m.v}"`:''} role="img" aria-label="${esc(name)} example ${i+1}"></div>`).join('');
     if(!noMotion())$$('#sdTrack [data-v]').forEach(d=>d.appendChild(loopVideo(d.dataset.v)));
@@ -783,9 +795,9 @@ $$('.services .card').forEach(c=>{const p=c.querySelector(':scope>.price'),b=c.q
     $$('.sd-prev,.sd-next').forEach(b=>b.style.display=imgs.length>1?'':'none');
     $('#sdTitle').textContent=name;
     $('#sdAbout').textContent=d.about||card.querySelector('p')?.textContent||'';
-    const t=card.querySelector('.tiers');
-    const must=PICK_FIRST.includes(name);basePrice=card.querySelector('.price b').textContent;
-    $('#sdPrice').innerHTML=(must?pickHtml(name):'')+(t?(must?t.outerHTML.replace(/<ul>[\s\S]*?<\/ul>/,''):t.outerHTML).replace('<details class="addons">','<details class="addons" open>'):`<div class="sd-big">${basePrice}</div>`);
+    const must=PICK_FIRST.includes(name),t=card.querySelector('.tiers')?.cloneNode(true),ny=must&&card.querySelector('.ny-badge');basePrice=card.querySelector('.price b').textContent;
+    if(t){const a=t.querySelector('.addons');if(a)a.open=true;if(must)[...t.children].forEach(x=>{if(/^(UL|TABLE)$/.test(x.tagName))x.remove();});}   // the price list became the choices
+    $('#sdPrice').innerHTML=(ny?ny.outerHTML:'')+(must?pickHtml(name):'')+(t?t.outerHTML:`<div class="sd-big">${basePrice}</div>`);
     $('#sdInc').innerHTML=(d.includes||[]).map(x=>`<li>${esc(x)}</li>`).join('');
     $('#sdNote').textContent=d.notes||'';$('#sdNote').hidden=!d.notes;
     {// client reviews in the service detail (owner, 4 Dec 2026): reviews tagged data-svc for this service first (labelled), then recent studio reviews
@@ -797,6 +809,7 @@ $$('.services .card').forEach(c=>{const p=c.querySelector(':scope>.price'),b=c.q
     sd.classList.toggle('pick',must&&!!pick);sd.classList.toggle('over',modal.classList.contains('show'));   // over = opened from the service list, above the order window
     sd.classList.add('show');sd.setAttribute('aria-hidden','false');document.body.style.overflow='hidden';
     $('#sdTrack').scrollLeft=0;sd.scrollTop=0;$('.sd-body').scrollTop=0;$('.sd-x').focus();
+    return true;
   };
   window.openSD=openSD;
   $('.sd-x').onclick=close;sd.addEventListener('click',e=>{if(e.target===sd)close();});
@@ -806,9 +819,9 @@ $$('.services .card').forEach(c=>{const p=c.querySelector(':scope>.price'),b=c.q
   $('.sd-prev').onclick=()=>go(-1);$('.sd-next').onclick=()=>go(1);
   tr.addEventListener('scroll',()=>{const i=Math.round(tr.scrollLeft/tr.clientWidth);$$('#sdDots i').forEach((d,k)=>d.classList.toggle('on',k===i));},{passive:true});
   tr.addEventListener('click',e=>{const el=e.target.closest('[data-i]');if(!el)return;const imgs=[...tr.children].map(x=>({src:x.style.backgroundImage.slice(5,-2),v:x.dataset.v,cap:cur}));window.openLB(imgs,+el.dataset.i,cur);});
-  $('#sdOrder').onclick=()=>{const n=cur;if(!PICK_FIRST.includes(n)){close();openOrder(n);return;}
-    const i=chosen();if(i>=0){close();openOrder(n,i);return;}
-    $('#sdPk').classList.add('need');$('#sdPkM').hidden=false;$('#sdp0').focus({preventScroll:true});$('#sdPk').scrollIntoView({block:'center',behavior:noMotion()?'auto':'smooth'});};
+  $('#sdOrder').onclick=()=>{const n=cur,then=after||undefined;if(!PICK_FIRST.includes(n)){close();openOrder(n);return;}
+    const i=chosen();if(i>=0){close();openOrder(n,i,then);return;}
+    $('#sdPk').classList.add('need');$('#sdPkM').hidden=false;$('#sdp0').focus({preventScroll:true});$('#sdPk').scrollIntoView({block:$('#sdPk').offsetHeight>innerHeight*.55?'start':'center',behavior:noMotion()?'auto':'smooth'});};
   $('#sdPrice').addEventListener('change',e=>{if(e.target.name!=='sdPkg')return;$('#sdPk').classList.remove('need');$('#sdPkM').hidden=true;foot();});
   $('#sdRv').addEventListener('click',e=>{if(e.target.closest('[data-sdclose]')){close();if(modal.classList.contains('show'))closeOrder();}});
   $$('.card').forEach(card=>{
@@ -1067,7 +1080,7 @@ const slotTxt=k=>{if(typeof SLOTS==='undefined'||!SLOTS.open||!SLOTS.per||!(k in
     else if(ans.x==='yes'&&ans.b!=='low'){const p=ans.b==='high'?pk[pk.length-1]:pk[0];t=`<b>${esc(p[0])}</b> ${money(p[1])}: ${esc(p[2])}. Everything for your debut in one style.`;o='VTuber Packages';pi=pk.indexOf(p);}
     else if(ans.b==='low'){t=`<b>PNGTuber</b> from ${money(SERVICES.PNGTuber.from)} fits your budget now. A Live2D model starts at ${vp('Bust · Art + Rig')} (or 3 payments).`;o='PNGTuber';}
     else if(ans.b==='mid'){t=`<b>Live2D VTuber model, bust</b> ${vp('Bust · Art + Rig')} or <b>half body</b> ${vp('Half body · Art + Rig')}: art + rig, ready for VTube Studio.`;o='VTuber';}
-    else{t=`<b>Live2D VTuber model, full body</b> ${vp('Full body · Art + Rig')}: art + rig with full-body movement. Add VBridger or extra toggles in the order form.`;o='VTuber';}
+    else{t=`<b>Live2D VTuber model, full body</b> ${vp('Full body · Art + Rig')}: art + rig with full-body movement. Add VBridger or extra toggles in the order form.`;o='VTuber';pi=SERVICES.VTuber.packages.findIndex(x=>x[0]==='Full body · Art + Rig');}
     $('#fqRes').innerHTML=t+`<br><a href="#order" data-order="${esc(o)}"${pi<0?'':` data-pkg="${pi}"`} class="btn btn-pink">Order this</a>`;$('#fqRes').hidden=false;});
   if(location.protocol.startsWith('http')&&!/[?&]dryrun=1/.test(location.search))fetch('order-api.php?a=queue').then(r=>r.json()).then(j=>{if(!j||!j.ok||!(j.working>0))return;
     const w=$('#workNow');w.innerHTML=`<i aria-hidden="true"></i>Working on ${j.working} commission${j.working>1?'s':''} now · <u>see queue</u>`;w.hidden=false;
@@ -1363,7 +1376,7 @@ if(!/[?&](sent|paid)=1/.test(location.search)){
   const v=t&&readInvoice();
   if(v&&v.id===t){showThanks(v);reopened=true;}
   else if(o==='__list'){openOrder();reopened=true;}
-  else if(o&&SERVICES[o]){let pi=0;try{pi=+sessionStorage.getItem('ka_open_p')||0;}catch(_){}openOrder(o,PICK_FIRST.includes(o)?pi:undefined);reopened=true;if(y)setTimeout(()=>{modal.scrollTop=y;},60);}
+  else if(o&&SERVICES[o]){let pi;try{const [k,i]=(sessionStorage.getItem('ka_open_p')||'').split('|');if(k===o&&SERVICES[o].packages[+i])pi=+i;}catch(_){}openOrder(o,pi);reopened=true;if(y)setTimeout(()=>{modal.scrollTop=y;},60);}
 }
 {const v=!reopened&&!/[?&](sent|paid)=1/.test(location.search)&&readInvoice();
   const showBar=()=>{if(document.querySelector('.inv-bar'))return;let off=false;try{off=sessionStorage.getItem('ka_inv_off')===v.id;}catch(_){}if(off)return;
