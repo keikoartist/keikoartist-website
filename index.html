@@ -491,10 +491,12 @@ section{padding:44px 0 0}
 
 /* lightbox */
 .gal-slide,.works .work{cursor:zoom-in}
+.gal-slide[data-v]{position:relative}.gal-slide video{position:absolute;left:4%;top:50%;width:92%;height:auto;transform:translateY(-50%);display:block;pointer-events:none}
+.sd-track video{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
 .lb{position:fixed;inset:0;z-index:120;display:none;align-items:center;justify-content:center;background:rgba(40,12,24,.88);padding:56px 64px 84px}
 .lb.show{display:flex}
 .lb-fig{margin:0;display:flex;flex-direction:column;align-items:center;gap:10px;max-width:100%;max-height:100%}
-.lb-fig img{max-width:min(1100px,100%);max-height:calc(100vh - 170px);object-fit:contain;border-radius:12px;background:#fff;box-shadow:0 20px 50px rgba(0,0,0,.4);user-select:none;-webkit-user-drag:none}
+.lb-fig img,.lb-fig video{max-width:min(1100px,100%);max-height:calc(100vh - 170px);object-fit:contain;border-radius:12px;background:#fff;box-shadow:0 20px 50px rgba(0,0,0,.4);user-select:none;-webkit-user-drag:none}
 .lb-fig figcaption{color:#fff;font-size:13px;display:flex;gap:12px;opacity:.9}
 .lb-x{position:absolute;top:14px;right:16px;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.15);color:#fff;font-size:18px;cursor:pointer}
 .lb-nav{position:absolute;top:50%;transform:translateY(-50%);width:46px;height:46px;border-radius:50%;border:0;background:rgba(255,255,255,.92);color:var(--pink);font-size:28px;line-height:1;cursor:pointer}
@@ -2642,6 +2644,6 @@ const SERVICES = {
 };
 /* ========================================================== */
 </script>
-<script src="assets/app.js?v=b076f9a4" defer></script>
+<script src="assets/app.js?v=c7ef32ac" defer></script>
 </body>
 </html>

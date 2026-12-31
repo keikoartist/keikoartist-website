@@ -122,7 +122,16 @@ def img(name, cls='', eager=False, sizes='(max-width:560px) 46vw, 260px', thumb=
         small = f'/images/s/{name}.webp 360w, ' if os.path.exists(sp) else ''
         if tw < w: ss = f' srcset="{small}/images/t/{name}.webp {tw}w, /images/{name}.webp {w}w" sizes="{sizes}"'
     return f'<img src="/images/{name}.webp"{ss} alt="{e(ALT.get(name, name))}" width="{w}" height="{h}" {load} decoding="async"{(" class=" + chr(34) + cls + chr(34)) if cls else ""}>'
+# animated works with an MP4 (the animated WebP weighs several times more) play as a small muted loop, only while on screen
+def has_video(n): return os.path.exists(os.path.join(ROOT, 'images', n + '.mp4'))
+def loop_video(n, alt):
+    w, h = img_size(n)
+    return f'<video class="autoloop" src="/images/{n}.mp4" poster="/images/{n}-poster.webp" muted loop playsinline preload="none" width="{w}" height="{h}" aria-label="{e(alt)}"></video>'
+AUTOLOOP_JS = ('<script>(function(){var v=document.currentScript.previousElementSibling.querySelector("video");if(!("IntersectionObserver"in window)||matchMedia("(prefers-reduced-motion: reduce)").matches)return;'
+               'new IntersectionObserver(function(es){es.forEach(function(x){if(x.isIntersecting)v.play().catch(function(){});else v.pause();})},{rootMargin:"200px"}).observe(v);})();</script>')   # goes right after the box holding the video
 def fig(name, caption, wide=False):
+    if has_video(name):
+        return f'<figure{" class=\"wide\"" if wide else ""}>{loop_video(name, ALT.get(name, name))}<figcaption>{e(caption)}</figcaption></figure>' + AUTOLOOP_JS
     return f'<figure{" class=\"wide\"" if wide else ""}><a href="/images/{name}.webp">{img(name, thumb=True, sizes="(max-width:560px) 94vw, 540px" if wide else "(max-width:560px) 46vw, 260px")}</a><figcaption>{e(caption)}</figcaption></figure>'
 RIG_VIDEO = ('<figure class="wide"><video src="/images/live2d-rigging-showcase.mp4" poster="/images/live2d-rigging-showcase-poster.webp" controls muted loop playsinline preload="none" '
              'width="1280" height="720" aria-label="Live2D rigging showcase: head turns, blinking and hair physics"></video><figcaption>Live2D rigging showcase</figcaption></figure>')
@@ -878,9 +887,8 @@ def portfolio():
             parts = capt.split(' · ')
             sub = f'<span class="wtag soft">{e(parts[1])}</span>' if len(parts) > 1 else ''
             sizes = "(max-width:560px) 94vw, 560px" if wide else "(max-width:600px) 40vw, (max-width:900px) 46vw, 380px"   # two columns on phones: the picture is about 40% of the screen
-            if os.path.exists(os.path.join(ROOT, 'images', n + '.mp4')):   # animated work as a small looping video (the animated WebP is 4x bigger)
-                media = (f'<div class="wimg"><video class="autoloop" src="/images/{n}.mp4" poster="/images/{n}-poster.webp" muted loop playsinline preload="none" width="{w}" height="{h}" aria-label="{e(ALT.get(n, capt))}"></video></div>'
-                         '<script>(function(){var v=document.currentScript.previousElementSibling.querySelector("video");if(!("IntersectionObserver"in window)||matchMedia("(prefers-reduced-motion: reduce)").matches)return;new IntersectionObserver(function(es){es.forEach(function(x){if(x.isIntersecting)v.play().catch(function(){});else v.pause();})},{rootMargin:"200px"}).observe(v);})();</script>')
+            if has_video(n):
+                media = f'<div class="wimg">{loop_video(n, ALT.get(n, capt))}</div>' + AUTOLOOP_JS
             else:
                 media = f'<a class="wimg" href="/images/{n}.webp">{img(n, thumb=True, sizes=sizes)}</a>'
             cards.append(f'<article class="wcard{" wide" if wide else ""}" data-cat="{cid}">{media}'
@@ -888,8 +896,9 @@ def portfolio():
         counts.append((cid, title, n_here))
     total = sum(c for _, _, c in counts)
     def tag(c):   # add data-style to a card from its image or video name
-        m = re.search(r'href="/images/([a-z0-9-]+)\.webp"', c) or re.search(r'live2d-model-showcase-([a-z-]+)\.mp4', c)
-        k = (m.group(1) if 'href=' in m.group(0) else 'video:' + m.group(1)) if m else ('video:rigging' if 'live2d-rigging-showcase' in c else '')
+        m = re.search(r'href="/images/([a-z0-9-]+)\.webp"', c) or re.search(r'class="autoloop" src="/images/([a-z0-9-]+)\.mp4"', c)
+        showcase = not m and re.search(r'live2d-model-showcase-([a-z-]+)\.mp4', c)
+        k = m.group(1) if m else 'video:' + showcase.group(1) if showcase else 'video:rigging' if 'live2d-rigging-showcase' in c else ''
         if k.startswith('vtuber-pet-mascot'): st = 'cute fantasy'
         else: st = STYLE_OF.get(k, '')
         return c.replace('<article ', f'<article data-style="{st}" ', 1) if st else c

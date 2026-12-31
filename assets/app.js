@@ -594,6 +594,11 @@ $$('.card').forEach(card=>{
   card.querySelector('.price').before(box);
 });
 
+// animated works play as a small muted looping MP4 (with its -poster.webp); the animated WebPs weigh about 2 MB each
+const VIDEO_ART=['animated-twitch-emotes-witch','animated-vtuber-banner-eyes-silver'];
+const noMotion=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+const loopVideo=src=>{const v=document.createElement('video');v.muted=v.loop=v.autoplay=v.playsInline=true;v.setAttribute('muted','');v.setAttribute('playsinline','');v.src=src;return v;};
+
 // service galleries (swipe / arrows / dots)
 const SMALLCARD=Math.min(innerWidth/2,400)*(window.devicePixelRatio||1)<=380;   // phones: 360px card images (images/s/)
 const NOTHUMB=["animated-vtuber-banner-eyes-silver"];   // animated images have no small version
@@ -601,7 +606,7 @@ $$('.card').forEach(card=>{
   const name=card.querySelector('h3')?.textContent.trim(), list=GALLERY[name]; if(!list||!list.length)return;
   const old=card.querySelector('.img');
   const g=document.createElement('div'); g.className='gal';
-  g.innerHTML=`<div class="gal-track">${list.map(f=>`<div class="gal-slide${WIDE.includes(f)?' wide':''}${CONTAIN.includes(f)?' contain':''}" data-bg="images/${NOTHUMB.includes(f)?'':(SMALLCARD&&!/animated/.test(f)?'s/':'t/')}${f}.webp" role="img" aria-label="${name} example"></div>`).join('')}</div>`+
+  g.innerHTML=`<div class="gal-track">${list.map(f=>`<div class="gal-slide${WIDE.includes(f)?' wide':''}${CONTAIN.includes(f)?' contain':''}" data-bg="images/${NOTHUMB.includes(f)?f+'-poster':(SMALLCARD&&!/animated/.test(f)?'s/':'t/')+f}.webp"${NOTHUMB.includes(f)?` data-v="images/${f}.mp4"`:''} role="img" aria-label="${name} example"></div>`).join('')}</div>`+
     (list.length>1?`<button class="gal-btn prev" type="button" aria-label="Previous">‹</button><button class="gal-btn next" type="button" aria-label="Next">›</button><div class="gal-dots">${list.map((_,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div>`:'');
   old.replaceWith(g);
   if(list.length<2)return;
@@ -617,9 +622,11 @@ $$('.services .card').forEach(c=>{const p=c.querySelector(':scope>.price'),b=c.q
 // lightbox
 (function(){
   const lb=$('#lb'),img=$('#lbImg');let list=[],i=0,svc=null,lastFocus=null;
-  const show=()=>{const it=list[i];img.src=it.src;img.alt=it.cap;$('#lbCap').textContent=it.cap;$('#lbCount').textContent=list.length>1?`${i+1} / ${list.length}`:'';};
+  let vid=null;const still=()=>{if(vid){vid.pause();vid.remove();vid=null;}};
+  const show=()=>{const it=list[i],moving=it.v&&!noMotion();still();img.style.display=moving?'none':'';
+    if(moving){img.removeAttribute('src');vid=loopVideo(it.v);vid.poster=it.src;vid.setAttribute('aria-label',it.cap);img.after(vid);}else{img.src=it.src;img.alt=it.cap;}$('#lbCap').textContent=it.cap;$('#lbCount').textContent=list.length>1?`${i+1} / ${list.length}`:'';};
   const open=window.openLB=(items,idx,service)=>{list=items;i=idx||0;svc=service;lastFocus=document.activeElement;lb.classList.toggle('single',list.length<2);show();lb.classList.add('show');lb.setAttribute('aria-hidden','false');document.body.style.overflow='hidden';$('.lb-x').focus();};
-  const close=()=>{lb.classList.remove('show');lb.setAttribute('aria-hidden','true');document.body.style.overflow='';img.removeAttribute('src');lastFocus&&lastFocus.focus();};
+  const close=()=>{still();lb.classList.remove('show');lb.setAttribute('aria-hidden','true');document.body.style.overflow='';img.removeAttribute('src');lastFocus&&lastFocus.focus();};
   const step=d=>{if(list.length<2)return;i=(i+d+list.length)%list.length;show();};
   $('.lb-prev').onclick=()=>step(-1);$('.lb-next').onclick=()=>step(1);$('.lb-x').onclick=close;
   lb.addEventListener('click',e=>{if(e.target===lb)close();});
@@ -752,12 +759,13 @@ $$('.services .card').forEach(c=>{const p=c.querySelector(':scope>.price'),b=c.q
 // service detail modal
 (function(){
   const sd=$('#sd');let cur=null,last=null;
-  const close=()=>{sd.classList.remove('show');sd.setAttribute('aria-hidden','true');document.body.style.overflow='';last&&last.focus();};
+  const close=()=>{sd.classList.remove('show');sd.setAttribute('aria-hidden','true');document.body.style.overflow='';$$('#sdTrack video').forEach(v=>v.pause());last&&last.focus();};
   const openSD=name=>{
     const card=[...$$('.card')].find(c=>c.querySelector('h3')?.textContent.trim()===name);if(!card)return;
     cur=name;last=document.activeElement;const d=DETAILS[name]||{},sv=SERVICES[name];
-    const imgs=(GALLERY[name]||[]).map(f=>`images/${f}.webp`);
-    $('#sdTrack').innerHTML=imgs.map((u,i)=>`<div style="background-image:url(${u})" data-i="${i}" role="img" aria-label="${esc(name)} example ${i+1}"></div>`).join('');
+    const imgs=(GALLERY[name]||[]).map(f=>VIDEO_ART.includes(f)?{u:`images/${f}-poster.webp`,v:`images/${f}.mp4`}:{u:`images/${f}.webp`});
+    $('#sdTrack').innerHTML=imgs.map((m,i)=>`<div style="background-image:url(${m.u})" data-i="${i}"${m.v?` data-v="${m.v}"`:''} role="img" aria-label="${esc(name)} example ${i+1}"></div>`).join('');
+    if(!noMotion())$$('#sdTrack [data-v]').forEach(d=>d.appendChild(loopVideo(d.dataset.v)));
     $('#sdDots').innerHTML=imgs.length>1?imgs.map((_,i)=>`<i class="${i?'':'on'}"></i>`).join(''):'';
     $$('.sd-prev,.sd-next').forEach(b=>b.style.display=imgs.length>1?'':'none');
     $('#sdTitle').textContent=name;
@@ -783,7 +791,7 @@ $$('.services .card').forEach(c=>{const p=c.querySelector(':scope>.price'),b=c.q
   const go=d=>{const n=tr.children.length;if(n<2)return;let i=Math.round(tr.scrollLeft/tr.clientWidth)+d;i=(i+n)%n;tr.scrollTo({left:i*tr.clientWidth,behavior:'smooth'});};
   $('.sd-prev').onclick=()=>go(-1);$('.sd-next').onclick=()=>go(1);
   tr.addEventListener('scroll',()=>{const i=Math.round(tr.scrollLeft/tr.clientWidth);$$('#sdDots i').forEach((d,k)=>d.classList.toggle('on',k===i));},{passive:true});
-  tr.addEventListener('click',e=>{const el=e.target.closest('[data-i]');if(!el)return;const imgs=[...tr.children].map(x=>({src:x.style.backgroundImage.slice(5,-2),cap:cur}));window.openLB(imgs,+el.dataset.i,cur);});
+  tr.addEventListener('click',e=>{const el=e.target.closest('[data-i]');if(!el)return;const imgs=[...tr.children].map(x=>({src:x.style.backgroundImage.slice(5,-2),v:x.dataset.v,cap:cur}));window.openLB(imgs,+el.dataset.i,cur);});
   $('#sdOrder').onclick=()=>{const n=cur;close();openOrder(n);};
   $('#sdRv').addEventListener('click',e=>{if(e.target.closest('[data-sdclose]'))close();});
   $$('.card').forEach(card=>{
@@ -807,7 +815,7 @@ $$('.services .card').forEach(c=>{const p=c.querySelector(':scope>.price'),b=c.q
 
 // performance: lazy-load gallery images, play video only when visible
 (function(){
-  const loadSlide=el=>{if(el.dataset.bg){el.style.backgroundImage=`url(${el.dataset.bg})`;delete el.dataset.bg;}};
+  const loadSlide=el=>{if(el.dataset.bg){el.style.backgroundImage=`url(${el.dataset.bg})`;delete el.dataset.bg;if(el.dataset.v&&!noMotion())el.appendChild(loopVideo(el.dataset.v));}};
   const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){const t=e.target;
     const first=t.querySelector('.gal-slide[data-bg]');if(first)loadSlide(first);
     // load the rest after first is shown
