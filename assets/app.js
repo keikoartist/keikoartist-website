@@ -721,7 +721,7 @@ $$('.services .card').forEach(c=>{const p=c.querySelector(':scope>.price'),b=c.q
   const closeBook=()=>{root.classList.remove('book-open');document.body.style.overflow='';stop();lastFocus&&lastFocus.focus();};
   x.onclick=closeBook;wrap.addEventListener('click',e=>{if(e.target===wrap)closeBook();});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&root.classList.contains('book-open'))closeBook();});
-  const more=$('#portfolio .sec-more');if(more){const ob=document.createElement('button');ob.type='button';ob.className='btn btn-pink bk-open';ob.innerHTML='✦ Open the spellbook <small style="font-weight:400;opacity:.85">· portfolio, how to order, FAQ</small>';ob.onclick=()=>openBook('works');more.prepend(ob);}
+  const more=$('#portfolio .sec-more');if(more){const ob=document.createElement('button');ob.type='button';ob.className='btn btn-pink bk-open';ob.innerHTML='✦ Open the spellbook <small style="font-weight:400">· portfolio, how to order, FAQ</small>';ob.onclick=()=>openBook('works');more.prepend(ob);}
   // works inside the book open full size like the grid
   stage.addEventListener('click',e=>{const w=e.target.closest('.work.in-book:not(.rig)');if(!w||dragged)return;e.preventDefault();const all=[...stage.querySelectorAll('.work.in-book:not(.rig)')];
     if(window.openLB)openLB(all.map(z=>({src:z.getAttribute('href'),cap:(z.querySelector('.tag')||{}).textContent||''})),all.indexOf(w),null);});
@@ -1050,7 +1050,7 @@ const slotTxt=k=>{if(typeof SLOTS==='undefined'||!SLOTS.open||!SLOTS.per||!(k in
     w.onclick=()=>{const d=$('#queueDlg');if(!d)return;const its=j.items||[];
       $('#qdCols').innerHTML=(j.stages||[]).map(sg=>{const l=its.filter(x=>x.stage===sg);
         return `<div class="qd-col"><h4>${esc(sg)}<span>${l.length}</span></h4>${l.length?l.map(x=>`<div class="qd-it"><b>${esc(x.svc)}</b>${x.pkg?`<small>${esc(x.pkg)}</small><br>`:''}<small>Ordered ${esc(x.since)}</small></div>`).join(''):'<p class="qd-empty">—</p>'}</div>`;}).join('');
-      $('#qdFoot').innerHTML=(j.done30>0?`${j.done30} commission${j.done30>1?'s':''} delivered in the last 30 days. `:'')+`Every order is done within 3 weeks. <a href="#order" data-order style="color:var(--pink);font-weight:600">Get your spot in the queue</a> · <button type="button" class="how-btn" data-notify="Any">Slot alerts by email</button>`;
+      $('#qdFoot').innerHTML=(j.done30>0?`${j.done30} commission${j.done30>1?'s':''} delivered in the last 30 days. `:'')+`Every order is done within 3 weeks. <a href="#order" data-order style="color:var(--pink-text);font-weight:600">Get your spot in the queue</a> · <button type="button" class="how-btn" data-notify="Any">Slot alerts by email</button>`;
       const a=$('#qdFoot a');if(a)a.addEventListener('click',()=>d.close());
       if(d.showModal)d.showModal();else d.setAttribute('open','');};}).catch(()=>{});
 })();
