@@ -219,13 +219,13 @@ const svcThumb=k=>{const g=(typeof GALLERY!=='undefined'&&GALLERY[k])||[];return
 const sizeName=c=>c==='Half'?'Half body':c==='Full'?'Full body':c;
 
 // real savings of the debut packages vs buying the same things one by one (cheapest single items; expressions not counted, so it never overstates)
-// Christmas wheel code: "10% off" codes take the discount off the total (the server checks and recomputes it)
+// Spin wheel code: "10% off" codes take the discount off the total (the server checks and recomputes it)
 let COUPON=null;
 function withCoupon(o){
   if(!COUPON||!COUPON.percent||o.custom||!(o.total>0))return o;
   const fi=o.lines.findIndex(l=>/^PayPal fee/.test(l[0]));if(fi<0)return o;
   const sub=r2(o.lines.reduce((a,l,i)=>i===fi?a:a+l[1],0)),disc=r2(sub*COUPON.percent/100),fee=r2((sub-disc)*TAX),total=r2(sub-disc+fee);
-  const lines=o.lines.slice();lines.splice(fi,0,[`Christmas code ${COUPON.code} (${COUPON.percent}% off)`,-disc]);lines[fi+1]=[lines[fi+1][0],fee];
+  const lines=o.lines.slice();lines.splice(fi,0,[`Prize code ${COUPON.code} (${COUPON.percent}% off)`,-disc]);lines[fi+1]=[lines[fi+1][0],fee];
   return Object.assign({},o,{lines,total,due:dueNow(total,o.plan)});
 }
 function pkgSaving(i){
@@ -1189,20 +1189,22 @@ document.addEventListener('click',e=>{const a=e.target.closest('.menu-chat');if(
   for(let i=0;i<n;i++){const r=Math.random;html+=`<i style="left:${(r()*100).toFixed(1)}%;--s:${(4+r()*6).toFixed(1)}px;--c:${cols[i%4]};--d:${(9+r()*9).toFixed(1)}s;--l:-${(r()*18).toFixed(1)}s;--x:${(r()*60-30).toFixed(0)}px"></i>`;}
   box.innerHTML=html;h.prepend(box);})();
 (function(){if(!document.body.classList.contains('xmas'))return;
-  // Christmas spin wheel: one spin per visitor, prize + claim code for Discord (prizes set by the owner; Keiko applies them by hand)
+  // Spin wheel: one spin per visitor, prize + claim code for Discord (prizes set by the owner; Keiko applies them by hand)
+  // New Year look since 31 Dec 2026 (owner: "wheel ini dibuat tema new year aja"), codes NY27-…; a prize won on the Christmas wheel (XMAS-…) stays what it was
   const KEY='ka-wheel-2026';
-  const GIFTS=['Free emotes','Free Christmas badges','Free source files','Free skeb (surprise-me art)','Free sketch','10% off your next commission'];   // same order as GIFTS in spin-api.php (the server draws the prize)
-  const SHORT=['Free emotes','Xmas badges','Source files','Skeb · rare','Free sketch','10% off'];   // Skeb is a rare prize (owner, Nov 2026): the server gives it a small chance
+  const GIFTS=['Free emotes','Free New Year badges','Free source files','Free skeb (surprise-me art)','Free sketch','10% off your next commission'];   // same order as GIFTS in spin-api.php (the server draws the prize)
+  const SHORT=['Free emotes','New Year|badges','Source files','Skeb · rare','Free sketch','10% off'];   // Skeb is a rare prize (owner, Nov 2026): the server gives it a small chance
   const N=SHORT.length,slice=r=>r.g;
-  const n=GIFTS.length,cols=['#f2628f','#ffd1df','#c9a7ff','#ffd166','#ff8fb1','#efe6ff'],ink=['#fff','#7a2846','#fff','#7a2846','#fff','#7a2846'];
+  const n=GIFTS.length,cols=['#cf3f72','#ffe9bd','#6b3a8f','#ffc94d','#ffa3bf','#e9deff'],ink=['#fff','#7a2846','#fff','#6b2540','#7a2846','#6b3a8f'],glow=['#ffd98a','#e3a43a','#ffd98a','#fff','#fff','#b48cf0'];
   let res=null;try{res=JSON.parse(localStorage.getItem(KEY)||'null')}catch(_){}
   const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(res))}catch(_){}};
   // spins from before skeb was removed (6 slices): keep the prize the visitor won, move the others to the new slice numbers
   if(res&&res.v===2&&!res.prize&&res.g>=3)res.g+=1;   // spins made while skeb was off (5-prize list)
   if(res&&res.v!==3){if(res.prize)res.g=3;delete res.prize;res.g=Math.max(0,Math.min(n-1,res.g|0));res.v=3;save();}
+  const old=()=>!!res&&/^XMAS/.test(res.c);   // won before the New Year look
   const top=document.querySelector('.hero-top');if(!top)return;
   const chip=document.createElement('button');chip.type='button';chip.className='gift-hunt';top.appendChild(chip);
-  const label=()=>{chip.innerHTML=res?'<svg class="ic" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3.5" y="8" width="17" height="4" rx="1" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 12v8h14v-8M12 8v12M12 8c-2-3.5-6-3-5-.5.6 1.4 5 .5 5 .5Zm0 0c2-3.5 6-3 5-.5-.6 1.4-5 .5-5 .5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg> Your prize':'<svg class="ic" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4" stroke="currentColor" stroke-width="1.2" opacity=".6"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg><span class="gh-l">Spin the Christmas wheel</span><span class="gh-s">Spin &amp; win</span>';};label();
+  const label=()=>{chip.innerHTML=res?'<svg class="ic" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3.5" y="8" width="17" height="4" rx="1" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 12v8h14v-8M12 8v12M12 8c-2-3.5-6-3-5-.5.6 1.4 5 .5 5 .5Zm0 0c2-3.5 6-3 5-.5-.6 1.4-5 .5-5 .5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg> Your prize':'<svg class="ic" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4" stroke="currentColor" stroke-width="1.2" opacity=".6"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg><span class="gh-l">Spin the New Year wheel</span><span class="gh-s">Spin &amp; win</span>';};label();
   // open from links like /?spin=1 (service pages), or once by itself for a new visitor (not during order tests)
   const busy=()=>!!document.querySelector('.modal.show,.gift-win,.lb.show,.sd.show,#tyModal.show,.kc-panel:not([hidden])');
   const q=new URLSearchParams(location.search);
@@ -1211,31 +1213,35 @@ document.addEventListener('click',e=>{const a=e.target.closest('.menu-chat');if(
 let seen=false;try{seen=!!localStorage.getItem(KEY+'-seen')}catch(_){seen=true}
     if(!seen){let fired=false;const fire=()=>{if(fired||res||busy())return;fired=true;try{localStorage.setItem(KEY+'-seen','1')}catch(_){}chip.click();removeEventListener('scroll',onScroll);};
       const t0=Date.now();const onScroll=()=>{if(scrollY>innerHeight*2.5&&Date.now()-t0>20000)fire();};addEventListener('scroll',onScroll,{passive:true});setTimeout(fire,35000);}}   // not before 20 s of browsing, so it never interrupts the first look
-  const confetti=()=>{if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;const cs=['#f2628f','#ff8fb1','#c9a7ff','#ffd166','#9be7c4'];
+  const confetti=()=>{if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;const cs=['#f2628f','#ffc94d','#c9a7ff','#e3a43a','#ffe9bd'];
     for(let i=0;i<60;i++){const c=document.createElement('i');c.className='confetti';c.style.left=(Math.random()*100)+'vw';c.style.background=cs[i%5];
       c.style.setProperty('--d',(2+Math.random()*2).toFixed(2)+'s');c.style.setProperty('--x',(Math.random()*160-80).toFixed(0)+'px');c.style.setProperty('--r',(Math.random()*720).toFixed(0)+'deg');c.style.animationDelay=(Math.random()*.6).toFixed(2)+'s';
       document.body.appendChild(c);setTimeout(()=>c.remove(),4800);}};
-  const wheelSVG=()=>{let g='';const R=100,seg=360/N,rad=d=>(d-90)*Math.PI/180;
+  const wheelSVG=()=>{let g='';const R=100,seg=360/N,rad=d=>(d-90)*Math.PI/180,at=(d,r)=>(R+r*Math.cos(rad(d))).toFixed(1)+' '+(R+r*Math.sin(rad(d))).toFixed(1);
     for(let i=0;i<N;i++){const a0=i*seg,a1=a0+seg,x0=R+R*Math.cos(rad(a0)),y0=R+R*Math.sin(rad(a0)),x1=R+R*Math.cos(rad(a1)),y1=R+R*Math.sin(rad(a1)),m=a0+seg/2;
       g+=`<path d="M${R} ${R} L${x0.toFixed(2)} ${y0.toFixed(2)} A${R} ${R} 0 0 1 ${x1.toFixed(2)} ${y1.toFixed(2)} Z" fill="${cols[i]}" stroke="#fff" stroke-width="2"/>`+
-         `<text x="${R+21}" y="${R+3.5}" transform="rotate(${m-90} ${R} ${R})" font-size="10" font-weight="600" font-family="Poppins,sans-serif" fill="${ink[i]}">${SHORT[i]}</text>`;}
-    return `<svg viewBox="0 0 200 200" class="wh-svg" aria-hidden="true">${g}<circle cx="100" cy="100" r="16" fill="#fff" stroke="#fbd3e0" stroke-width="3"/><text x="100" y="105" text-anchor="middle" font-size="14">🎁</text></svg>`;};
-  const result=(w)=>{w.querySelector('h3').textContent=GIFTS[res.g]+'!';
-    w.querySelector('.gw-msg').innerHTML='Your claim code: <b class="gw-code">'+res.c+'</b><small>Send this code (or a screenshot) to Keiko on Discord to claim it with your next commission. One prize per person, valid until 6 Jan 2027.</small>';
+         `<text x="${R+24}" y="${R+4}" transform="rotate(${m-90} ${R} ${R})" font-size="11.6" font-weight="600" font-family="Poppins,sans-serif" fill="${ink[i]}">${(i===1&&old()?'Xmas badges':SHORT[i]).split('|').map((t,k,a)=>a.length>1?`<tspan x="${R+27}" y="${R-2.5+k*13}">${t}</tspan>`:t).join('')}</text>`+
+         [[-19,84,1],[19,72,.7],[17,91,.55]].map(([d,r,s])=>`<use href="#whStar" transform="translate(${at(m+d,r)}) scale(${s})" fill="${glow[i]}"/>`).join('');}
+    let lamps='';for(let k=0;k<24;k++)lamps+=`<circle cx="${at(k*15,107).replace(' ','" cy="')}" r="2.1" fill="${k%2?'#fff':'#f2628f'}"/>`;
+    return `<svg viewBox="0 0 200 200" class="wh-svg" aria-hidden="true"><defs><linearGradient id="whGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe3a0"/><stop offset=".5" stop-color="#efb94f"/><stop offset="1" stop-color="#d9962a"/></linearGradient><path id="whStar" d="M0-5.5 1.4-1.4 5.5 0 1.4 1.4 0 5.5-1.4 1.4-5.5 0-1.4-1.4Z"/></defs><circle cx="100" cy="100" r="107" fill="none" stroke="url(#whGold)" stroke-width="12"/>${g}${lamps}</svg>`;};
+  const last=new Date(Date.parse(SEASON.until+'T12:00:00Z')-864e5).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});   // the wheel closes on SEASON.until, codes can be claimed until the day before
+  const burst=c=>`<svg class="gw-fw ${c}" viewBox="0 0 60 60" aria-hidden="true" fill="none" stroke-linecap="round" stroke-width="2.4"><path stroke="#e3a43a" d="M30 19V6M30 41v13M19 30H6M41 30h13M22.2 22.2l-9.2-9.2M37.8 37.8l9.2 9.2M22.2 37.8l-9.2 9.2M37.8 22.2l9.2-9.2"/><path stroke="#f2628f" d="M26 20.3l-2-4.8M34 20.3l2-4.8M39.7 26l4.8-2M39.7 34l4.8 2M34 39.7l2 4.8M26 39.7l-2 4.8M20.3 34l-4.8 2M20.3 26l-4.8-2"/></svg>`;
+  const result=(w)=>{w.classList.add('won');w.querySelector('h3').textContent=(res.g===1&&old()?'Free Christmas badges':GIFTS[res.g])+'!';
+    w.querySelector('.gw-msg').innerHTML='Your claim code: <b class="gw-code">'+res.c+'</b><small>Send this code (or a screenshot) to Keiko on Discord to claim it with your next commission. One prize per person, valid until '+last+'.</small>';
     w.querySelector('.btns').innerHTML='<a class="btn btn-pink" href="https://discord.gg/FbgWxMPjf" target="_blank" rel="noopener">Claim on Discord</a><button class="btn btn-ghost" type="button">Close</button>';
     w.querySelector('.btns button').onclick=()=>w.remove();};
   chip.onclick=()=>{const w=document.createElement('div');w.className='gift-win';
-    w.innerHTML='<div role="dialog" aria-modal="true" aria-label="Christmas spin wheel"><h3>Christmas spin wheel</h3><p class="gw-msg">One free spin per person. Every slice is a prize from Keiko ♡ (Skeb is the rare one)</p><div class="wh"><div class="wh-pin"></div><div class="wh-rot">'+wheelSVG()+'</div></div><div class="btns"><button class="btn btn-pink wh-go" type="button">Spin!</button><button class="btn btn-ghost wh-x" type="button">Close</button></div></div>';
+    w.innerHTML='<div role="dialog" aria-modal="true" aria-label="New Year spin wheel">'+burst('l')+burst('r')+'<h3>New Year spin wheel</h3><p class="gw-msg">One free spin per person. Every slice is a prize from Keiko ♡ (Skeb is the rare one)</p><div class="wh"><div class="wh-pin"></div><div class="wh-rot">'+wheelSVG()+'</div><b class="wh-hub" aria-hidden="true">'+last.slice(-4)+'</b></div><div class="btns"><button class="btn btn-pink wh-go" type="button">Spin!</button><button class="btn btn-ghost wh-x" type="button">Close</button></div></div>';
     document.body.appendChild(w);w.addEventListener('click',e=>{if(e.target===w)w.remove();});w.querySelector('.wh-x').onclick=()=>w.remove();
-    const esc=e=>{if(e.key==='Escape'){w.remove();document.removeEventListener('keydown',esc);chip.focus();}};document.addEventListener('keydown',esc);setTimeout(()=>{const f=w.querySelector('.wh-go:not([disabled]),.btns a,.btns button');if(f)f.focus();},50);
+    const esc=e=>{if(e.key==='Escape'){w.remove();document.removeEventListener('keydown',esc);chip.focus();}};document.addEventListener('keydown',esc);setTimeout(()=>{const f=w.querySelector('.wh-go:not([disabled]),.btns a,.btns button');if(f)f.focus({preventScroll:true});},50);
     const rot=w.querySelector('.wh-rot'),seg=360/N;
     if(res){rot.style.transform=`rotate(${360-(slice(res)+.5)*seg}deg)`;result(w);return;}
     w.querySelector('.wh-go').onclick=async e=>{e.target.disabled=true;
       const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
       if(!calm){rot.style.transition='transform 1.2s ease-in';rot.style.transform='rotate(720deg)';}   // starts turning while the server draws
       let r=null;try{const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),6000);
-        const q=await fetch('spin-api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:ctl.signal});clearTimeout(t);
-        const j=await q.json();if(j&&j.ok&&Number.isInteger(j.g)&&j.g>=0&&j.g<n&&/^XMAS-[A-Z0-9]{5}$/.test(j.c))r={g:j.g,c:j.c,v:3};}catch(_){}
+        const q=await fetch('spin-api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"w":"NY27"}',signal:ctl.signal});clearTimeout(t);
+        const j=await q.json();if(j&&j.ok&&Number.isInteger(j.g)&&j.g>=0&&j.g<n&&/^(XMAS|NY27)-[A-Z0-9]{5}$/.test(j.c))r={g:j.g,c:j.c,v:3};}catch(_){}
       if(!r){rot.style.transition='none';rot.style.transform='rotate(0deg)';e.target.disabled=false;
         w.querySelector('.gw-msg').textContent='The wheel is stuck for a moment. Please try again in a minute ♡';return;}
       res=r;save();const jit=(Math.random()-.5)*seg*.6;

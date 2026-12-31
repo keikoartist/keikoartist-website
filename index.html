@@ -1179,8 +1179,8 @@ header a.tap,header button.tap{transform:scale(.93)}
 .gift-count{position:fixed;left:14px;top:84px;z-index:60;background:#fff;border:1px solid var(--line);box-shadow:0 6px 18px rgba(242,98,143,.18);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;color:var(--pink-text);display:flex;align-items:center;gap:6px;transition:transform .3s}
 .gift-count.bump{transform:scale(1.12)}
 body:has(.gift-win) .fab-order,body:has(.gift-win) .gift-count{display:none}
-.gift-win{position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:rgba(122,40,70,.25);padding:16px}
-.gift-win>div{background:#fff;border-radius:24px;padding:28px 26px;max-width:380px;text-align:center;box-shadow:0 20px 50px rgba(122,40,70,.25)}
+.gift-win{position:fixed;inset:0;z-index:200;display:grid;overflow:auto;background:rgba(122,40,70,.25);padding:16px}
+.gift-win>div{position:relative;margin:auto;background:linear-gradient(180deg,#fff7e6,#fff 45%);border-radius:24px;padding:28px 26px;max-width:380px;text-align:center;box-shadow:0 20px 50px rgba(122,40,70,.25)}
 .gift-win h3{font-family:"KDigits","DM Serif Display",serif;font-weight:400;font-size:28px;color:var(--ink);margin:6px 0 8px}
 .gift-win p{color:#9a5670;font-size:15px;margin:0 0 18px}
 .gift-win .btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
@@ -1190,10 +1190,17 @@ body:has(.gift-win) .fab-order,body:has(.gift-win) .gift-count{display:none}
 .gw-list{list-style:none;padding:0;margin:0 0 14px;display:grid;gap:6px;text-align:left;font-size:14.5px;color:var(--ink)}
 .gw-list li{background:#fff4f8;border:1px solid var(--line);border-radius:12px;padding:8px 12px}
 @keyframes huntglow{0%,100%{box-shadow:0 0 0 0 rgba(242,98,143,0)}50%{box-shadow:0 0 0 5px rgba(242,98,143,.16)}}
-.wh{position:relative;width:min(280px,72vw);aspect-ratio:1;margin:4px auto 18px}
-.wh-rot{width:100%;height:100%;border-radius:50%;box-shadow:0 10px 30px rgba(242,98,143,.25),0 0 0 6px #fff,0 0 0 8px #fbd3e0}
-.wh-svg{width:100%;height:100%;display:block}
-.wh-pin{position:absolute;left:50%;top:-10px;transform:translateX(-50%);width:0;height:0;border-left:13px solid transparent;border-right:13px solid transparent;border-top:24px solid #c23a69;z-index:2;filter:drop-shadow(0 2px 3px rgba(122,40,70,.3))}
+/* spin wheel, New Year look (owner, 31 Dec 2026): gold rim with small lights, the year in the middle, line fireworks beside the title; only the wheel itself turns */
+.wh{position:relative;container-type:inline-size;width:min(272px,70vw);width:min(272px,70vw,max(224px,calc(100svh - 340px)));aspect-ratio:1;margin:30px auto 34px}
+.gift-win.won .wh{width:min(272px,70vw);width:min(272px,70vw,max(224px,calc(100svh - 422px)))}.gift-win h3{text-wrap:balance;margin-top:20px}
+@media (max-height:610px){.gift-win.won .wh{display:none}}   /* very short phones: the prize and its code fit without the wheel */
+@media (max-width:400px),(max-height:700px){.gift-win{padding:12px}.gift-win>div{padding:22px 18px}.gift-win h3{font-size:25px}.gift-win p{margin-bottom:14px}.gift-win .btns .btn{padding-left:20px;padding-right:20px}.wh{margin:26px auto 28px}.gw-fw{top:5px}}
+@media (max-width:360px){.gw-code{display:block}.gift-win .btns .btn{padding-left:14px;padding-right:14px}}
+.wh-rot{width:100%;height:100%;border-radius:50%;box-shadow:0 12px 30px 12px rgba(200,130,40,.2)}
+.wh-svg{width:100%;height:100%;display:block;overflow:visible}
+.wh-hub{position:absolute;inset:0;margin:auto;width:21%;height:21%;display:grid;place-items:center;border-radius:50%;background:#fff;border:3px solid #efb94f;color:var(--pink-text);font:700 15px/1 Poppins,sans-serif;font-size:5.6cqi;box-shadow:0 2px 8px rgba(122,40,70,.22);z-index:1}
+.gw-fw{position:absolute;top:8px;width:36px;height:36px}.gw-fw.l{left:10px;transform:rotate(-10deg)}.gw-fw.r{right:10px;transform:rotate(14deg)}
+.wh-pin{position:absolute;left:50%;top:-24px;transform:translateX(-50%);width:0;height:0;border-left:13px solid transparent;border-right:13px solid transparent;border-top:24px solid #c23a69;z-index:2;filter:drop-shadow(0 2px 3px rgba(122,40,70,.3))}
 .gift-win .wh-go:disabled{opacity:.6}
 .gift-hunt .gh-l{display:none}.gift-hunt .gh-s{display:inline}.slot-badge .gh-s{display:none}
 .hero-top .eyebrow{flex-basis:100%}
@@ -1570,7 +1577,7 @@ html.book-open .book-nav span{color:#fff!important}html.book-open .book-nav span
 @media (max-width:759px){.bk-open{display:none!important}}
 /* one chip style: white pill, thin pink border, same height */
 .gift-hunt,.start-pill{height:40px;display:inline-flex;align-items:center;gap:7px;padding:0 16px!important;border-radius:999px!important;background:#fff!important;border:0!important;box-shadow:0 4px 12px rgba(194,58,105,.1),inset 0 0 0 1.5px #ffcfe0!important;font:600 13.5px/1 Poppins,sans-serif!important;animation:none!important}
-.gift-hunt{color:var(--pink-text)!important}
+.gift-hunt{color:var(--pink-text)!important;box-shadow:0 4px 12px rgba(194,58,105,.1),inset 0 0 0 1.5px #f1d6a0!important}.gift-hunt .ic{color:#d99a2b}   /* gold outline: the way to the New Year wheel */
 .start-pill{color:#0f7d50!important}
 
 .start-pill>i:first-child{display:none}
@@ -2264,7 +2271,7 @@ body.vd .eyebrow::before{width:.8em;height:.8em}
       <summary><span class="serif">Terms of Service</span><small>By ordering you agree to these terms. Tap to read.</small></summary>
       <div class="tos">
       <div><h3>1. Ordering</h3><p>Choose your options, send the order form and pay with PayPal. Your slot is secured once payment is received. Custom Inquiry: I reply within 6 hours (WIB, GMT+7) to agree on the price, then email your invoice.</p></div>
-      <div><h3>2. Payment</h3><p>Pay right after sending the order form with the PayPal button; the same link is in your email and invoice PDF (card or PayPal balance, USD). Choose full payment, 50/50 (50% upfront, 50% before final files), or 3× installments for orders above $150. A 13% PayPal fee is added on every invoice. Custom Inquiry: you name the price; once we agree, you pay the full invoice upfront. Christmas wheel codes for 10% off come off your total in the order form.</p></div>
+      <div><h3>2. Payment</h3><p>Pay right after sending the order form with the PayPal button; the same link is in your email and invoice PDF (card or PayPal balance, USD). Choose full payment, 50/50 (50% upfront, 50% before final files), or 3× installments for orders above $150. A 13% PayPal fee is added on every invoice. Custom Inquiry: you name the price; once we agree, you pay the full invoice upfront. Spin wheel codes for 10% off come off your total in the order form.</p></div>
       <div><h3>3. Process &amp; timeline</h3><p>Sketch → lineart → coloring → (rigging) → delivery. You get progress updates at every stage. Every commission is done within 3 weeks (the form shows your ready-by date); rush delivery (+25%) takes about half the time.</p></div>
       <div><h3>4. Revisions</h3><p>Unlimited small revisions during sketch. Up to 2 minor revisions after coloring; major changes after approval may have extra fees.</p></div>
       <div><h3>5. Refunds</h3><p>Full refund before work starts. After the sketch, refunds are based on completed work. No refund after final files are delivered.</p></div>
@@ -2438,7 +2445,7 @@ body.vd .eyebrow::before{width:.8em;height:.8em}
             <h4>Your info</h4>
             <div class="row"><input name="Name" id="fName" aria-label="Your name (required)" placeholder="Your name / VTuber name *" required autocomplete="name"><input type="email" name="email" id="fEmail" aria-label="Email (required)" placeholder="Email (I send your invoice here) *" required autocomplete="email" inputmode="email"></div>
             <div class="soc-row"><select id="fSocialType" aria-label="Social media platform"><option>Instagram</option><option>X (Twitter)</option><option>Discord</option><option>TikTok</option><option>Other</option></select><input id="fDiscord" aria-label="Your social media username (required)" placeholder="Username *" required minlength="2" maxlength="60" autocomplete="off" autocapitalize="none"></div><input type="hidden" name="Discord" id="fSocial"><small class="soc-hint">Instagram, X, Discord or TikTok: so I can reach you and see your channel.</small>
-            <div class="coupon"><div class="cp-row"><input name="Coupon code" id="fCoupon" maxlength="24" aria-label="Coupon or prize code (optional)" placeholder="Prize code (optional)" autocomplete="off" autocapitalize="characters"><button type="button" class="btn btn-ghost" id="cpApply">Apply</button></div><small id="cpMsg">Got a code from the Christmas wheel? "10% off" codes come off your total right away; other prizes I add by hand.</small></div>
+            <div class="coupon"><div class="cp-row"><input name="Coupon code" id="fCoupon" maxlength="24" aria-label="Coupon or prize code (optional)" placeholder="Prize code (optional)" autocomplete="off" autocapitalize="characters"><button type="button" class="btn btn-ghost" id="cpApply">Apply</button></div><small id="cpMsg">Got a code from the spin wheel? "10% off" codes come off your total right away; other prizes I add by hand.</small></div>
             <div class="coupon"><input name="Friend code" id="fFriend" maxlength="24" aria-label="Friend code (optional)" placeholder="Friend code (optional)" autocomplete="off" autocapitalize="characters"><small>A friend sent you here? Their code gives them a stamp. You get your own code after ordering: 5 stamps = 1 free art.</small></div>
           </div>
 
@@ -2548,7 +2555,7 @@ body.vd .eyebrow::before{width:.8em;height:.8em}
 const KA_STAT=e=>{try{if(/dryrun=1/.test(location.search)||!location.protocol.startsWith('http'))return;const q=new URLSearchParams(location.search),r=document.referrer?new URL(document.referrer).hostname:'';const s=q.get('ref')||q.get('utm_source')||(r&&r!==location.hostname?r:'');navigator.sendBeacon('stats-api.php',new Blob([JSON.stringify({e,p:location.pathname,s})],{type:'application/json'}));}catch(_){}};   // anonymous visit counter (no cookies), daily summary in Discord
 KA_STAT('view');
 const SEASON = { christmas: true, until: "2027-01-07", orderBy: "2026-12-04",
-  newYear: { from: "2026-12-25", until: "2027-01-31", bonus: "stream background" },   // New Year bonus (owner, 4 Dec 2026): free stream background with every VTuber order (VTuber service only, not packages), WIB dates; the server (order-api.php NEWYEAR_*) adds the $0 line itself   // orderBy: last day to order for delivery before Christmas (max 3 weeks)   // tema Natal: salju, topi Santa di logo, garis permen. Matikan: christmas:false (mati otomatis setelah tanggal until)
+  newYear: null,   // New Year bonus and theme: off since 31 Dec 2026 (owner: "gausah ada new year"; only the spin wheel has the New Year look). To use them again: from + until (WIB dates) + bonus: "stream background" (free background with every VTuber order, not packages), and NEWYEAR_* in order-api.php   // orderBy: last day to order for delivery before Christmas (max 3 weeks)   // tema Natal: salju, topi Santa di logo, garis permen. Matikan: christmas:false (mati otomatis setelah tanggal until)
   valentine: { from: "2027-02-01", until: "2027-02-14" } };   // Valentine theme (owner, 30 Dec 2026: "lanjut tema valentine aja"): look only (rose header line, small hearts instead of the ✦ marks), WIB dates; no price or bonus change
 const SLOTS = { open: true, text: "Commissions open", start: "I can start right away",
   per: {"VTuber": 5, "VTuber Packages": 3, "PNGTuber": 4, "Chibi VTuber": 4, "VTuber Pet": 4, "Emotes": 10, "Custom PFP": 6, "Banner": 6, "VTuber Logo": 6, "Stream Overlay": 4, "Background": 4} };   // slot tersisa per layanan (owner: VTuber 5). 0 = "Fully booked"   // status komisi di hero. Tutup: { open: false, text: "Commissions closed" }
@@ -2668,6 +2675,6 @@ const SERVICES = {
 };
 /* ========================================================== */
 </script>
-<script src="assets/app.js?v=f4e9fe58" defer></script>
+<script src="assets/app.js?v=c9ff8dc3" defer></script>
 </body>
 </html>

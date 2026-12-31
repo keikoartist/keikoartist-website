@@ -418,7 +418,7 @@ select{padding:5px 9px;border-radius:8px;font-size:12px}
     <div class="set-msg" id="mailMsg" role="status"></div>
     <hr class="set-hr">
     <h3>💾 Backups</h3>
-    <p class="muted">Every day the server keeps a copy of your orders, chats and Christmas prize codes (the last 14 days, outside the website). Every 7 days your Gmail gets a short email saying the copy is there. Client data, passwords and webhook links are never sent by email. To keep a copy of your own, download the folder keikoarts-data/backups with cPanel File Manager now and then.</p>
+    <p class="muted">Every day the server keeps a copy of your orders, chats and spin wheel prize codes (the last 14 days, outside the website). Every 7 days your Gmail gets a short email saying the copy is there. Client data, passwords and webhook links are never sent by email. To keep a copy of your own, download the folder keikoarts-data/backups with cPanel File Manager now and then.</p>
     <div class="set-status" id="bkStatus">Checking…</div>
     <div class="set-btns"><button class="btn ghost" type="button" id="bkNow">Back up now</button></div>
     <div class="set-msg" id="bkMsg" role="status"></div>
@@ -966,7 +966,7 @@ async function loadStats(){const b=$('#statsBox');if(!b)return;const esc=v=>Stri
     let h='<div class="st-sum"><b>'+sum('visitors')+'</b> visitors · <b>'+sum('order_open')+'</b> opened the order form · <b>'+sum('order_sent')+'</b> orders sent · <b>'+sum('spin')+'</b> spins <small>(last 7 days)</small></div>';
     h+='<table class="st-tbl"><thead><tr><th>Day</th><th>Visitors</th><th>Order form</th><th>Orders</th><th>Spins</th></tr></thead><tbody>'+d.slice(0,7).map(x=>'<tr><td>'+fmt(x.day)+'</td><td>'+x.visitors+'</td><td>'+x.order_open+'</td><td>'+x.order_sent+'</td><td>'+x.spin+'</td></tr>').join('')+'</tbody></table>';
     const src=Object.entries(j.sources||{});h+='<p class="muted"><b>Where visitors came from:</b> '+(src.length?src.map(([k,v])=>esc(k)+' '+v).join(' · '):'no visits yet')+'</p>';
-    const sp=j.spins||[];if(sp.length)h+='<details class="st-spins"><summary>Christmas spins ('+sp.length+')</summary><table class="st-tbl"><thead><tr><th>Code</th><th>Prize</th><th>Visitor</th></tr></thead><tbody>'+sp.map(x=>'<tr><td><b>'+esc(x.code)+'</b></td><td>'+esc(x.prize)+'</td><td>'+esc(x.visitor)+'</td></tr>').join('')+'</tbody></table></details>';
+    const sp=j.spins||[];if(sp.length)h+='<details class="st-spins"><summary>Spin wheel prizes ('+sp.length+')</summary><table class="st-tbl"><thead><tr><th>Code</th><th>Prize</th><th>Visitor</th></tr></thead><tbody>'+sp.map(x=>'<tr><td><b>'+esc(x.code)+'</b></td><td>'+esc(x.prize)+'</td><td>'+esc(x.visitor)+'</td></tr>').join('')+'</tbody></table></details>';
     b.innerHTML=h;}catch(e){if(e.message!=='login')b.textContent='Could not load stats.';}}
 async function loadShop(){const box=$('#shopFiles');if(!box)return;
   try{const j=await oapi({action:'shop_list'});box.innerHTML='';

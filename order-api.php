@@ -47,7 +47,7 @@ function file_sig_ok(string $path, string $ext): bool {
 const MAIL_ATTACH_MAX = 15 * 1024 * 1024;              // bigger uploads stay in the admin inbox only
 const DISCORD_USER   = 'https://discord.gg/FbgWxMPjf';   // Keiko's Discord server invite
 const STATUSES       = ['new', 'paid', 'in_progress', 'done', 'cancelled'];
-const NEWYEAR_FROM   = '2026-12-25'; const NEWYEAR_UNTIL = '2027-01-31'; const NEWYEAR_LINE = 'New Year bonus: free stream background';   // same dates as SEASON.newYear in index.html
+const NEWYEAR_FROM   = '2026-12-25'; const NEWYEAR_UNTIL = '2026-12-31'; const NEWYEAR_LINE = 'New Year bonus: free stream background';   // switched off on 31 Dec 2026 with SEASON.newYear in index.html; that day still counts for pages that were open and showed it
 const ORDER_ID_RE    = '/^[A-Z0-9]{2,12}-\d{4}-\d{4}$/';   // NAME-MMDD-NNNN (client's first name, owner 4 Dec 2026); older orders: REQ-/INV-
 const STAGES         = ['Sketch', 'Lineart', 'Coloring', 'Rigging', 'Final files'];   // progress the client sees on the tracking page
 
@@ -343,10 +343,10 @@ function pdf_link(array $o, string $site, $total = null): string {
   return $site . 'order-api.php?' . http_build_query($q);
 }
 /* short, safe "pay this invoice" link (keikoartist.com/order-api.php?a=pay...) that opens PayPal with the amount filled in */
-/* Christmas wheel codes: "10% off" codes take 10% off automatically (owner, 24 Nov 2026); other prizes are freebies Keiko adds by hand. One use per code. */
+/* Spin wheel codes (NY27-… New Year wheel, XMAS-… Christmas wheel before 31 Dec 2026): "10% off" codes take 10% off automatically (owner, 24 Nov 2026); other prizes are freebies Keiko adds by hand. One use per code. */
 function coupon_lookup(string $code): array {
   $code = strtoupper(trim($code));
-  if (!preg_match('/^XMAS-[A-Z2-9]{5}$/', $code)) return ['valid' => false, 'code' => $code];
+  if (!preg_match('/^(XMAS|NY27)-[A-Z2-9]{5}$/', $code)) return ['valid' => false, 'code' => $code];
   $prize = '';
   foreach (@file(data_dir() . '/spins.csv', FILE_IGNORE_NEW_LINES) ?: [] as $row) { $c = str_getcsv($row, ',', '"', '\\'); if (($c[1] ?? '') === $code) { $prize = (string)($c[2] ?? ''); break; } }
   if ($prize === '') return ['valid' => false, 'code' => $code];
@@ -638,7 +638,7 @@ function check_lines(array $in): ?array {
   $out = []; $svcs = []; $pkgs = []; $cur = null; $itemSub = 0.0; $rushDone = false;
   foreach ($in as $l) {
     $lab = preg_replace('/^\+\s*/', '', trim((string)$l[0])); $amt = round((float)$l[1], 2);
-    if (preg_match('/^(PayPal fee|Tax) \(13%\)/', $lab) || strpos($lab, NEWYEAR_LINE) === 0 || preg_match('/^Christmas code/', $lab)) continue;   // recomputed by the server
+    if (preg_match('/^(PayPal fee|Tax) \(13%\)/', $lab) || strpos($lab, NEWYEAR_LINE) === 0 || preg_match('/^(Christmas|Prize) code/', $lab)) continue;   // recomputed by the server
     $exp = null;
     foreach ($P as $sn => $sv) {   // "Service · Package" or "Service · Package × qty"
       if ($sn === '_status' || $sn === 'Custom Inquiry' || !is_array($sv) || strpos($lab, $sn . ' · ') !== 0) continue;
@@ -801,7 +801,7 @@ function backup_counts(): string {   // "12 orders, 40 chats" for the email subj
 function backup_mail(string $day): array {   // a short status email to Keiko's own Gmail; the files stay on the server (DAT-05)
   $c = smtp_cfg(); if (!$c) return ['ok' => false, 'err' => 'Gmail is not set up in admin Settings'];
   $dir = data_dir() . "/backups/$day"; $size = 0; $list = ''; $tl = '';
-  foreach (['orders.sqlite.gz' => 'orders', 'chat.sqlite.gz' => 'website and order chats', 'spins.csv.gz' => 'Christmas wheel prize codes'] as $f => $what) {
+  foreach (['orders.sqlite.gz' => 'orders', 'chat.sqlite.gz' => 'website and order chats', 'spins.csv.gz' => 'spin wheel prize codes'] as $f => $what) {
     if (!is_file("$dir/$f")) continue;
     $size += (int)filesize("$dir/$f");
     $list .= '<li><b>' . htmlspecialchars($f) . '</b>: ' . htmlspecialchars($what) . '</li>'; $tl .= "- $f: $what\n";
@@ -1372,11 +1372,11 @@ function promo_post(bool $force): array {
 }
 if (($_GET['a'] ?? '') === 'promo') { rate_limit('promo:' . client_ip(), 12, 3600); jout(200, promo_post(false)); }
 
-/* =================== public: check a Christmas wheel code from the order form =================== */
+/* =================== public: check a spin wheel code from the order form =================== */
 if (($_GET['a'] ?? '') === 'coupon') {
   rate_limit('coupon:' . client_ip(), 30, 3600);
   $c = coupon_lookup((string)($_GET['code'] ?? ''));
-  if (!$c['valid']) jout(200, ['valid' => false, 'message' => 'This code was not found. Please check it (XMAS-…).']);
+  if (!$c['valid']) jout(200, ['valid' => false, 'message' => 'This code was not found. Please check it (it looks like NY27-A2B3C).']);
   if ($c['used']) jout(200, ['valid' => false, 'message' => 'This code was already used.']);
   jout(200, ['valid' => true, 'code' => $c['code'], 'prize' => $c['prize'], 'percent' => $c['percent'],
              'message' => $c['percent'] ? $c['percent'] . '% off is applied to your total.' : $c['prize'] . ': I add it to your order by hand.']);
@@ -1571,12 +1571,12 @@ if (($_GET['a'] ?? '') === 'submit') {
     $due = $total > 0 ? ceil(round($total * $k * 100, 6)) / 100 : 0.0;
   }
   // invoice lines (as shown in the order form); checked against the total
-  $lines = [];
+  $lines = []; $nyShown = false;
   if ($kind === 'custom') $lines = array_merge([['Custom commission (' . ($fields['Usage'] ?? 'Personal') . ' use)', $price]], $com > 0 ? [['Commercial / merch rights', $com]] : [], [['PayPal fee (13%)', $tax]]);
   else {
     $lj = json_decode((string)($_POST['_lines'] ?? ''), true); $raw = [];
     if (is_array($lj)) foreach (array_slice($lj, 0, 60) as $l)
-      if (is_array($l) && count($l) >= 2 && is_string($l[0]) && is_numeric($l[1])) $raw[] = [$l[0], (float)$l[1]];
+      if (is_array($l) && count($l) >= 2 && is_string($l[0]) && is_numeric($l[1])) { $raw[] = [$l[0], (float)$l[1]]; if (strpos($l[0], NEWYEAR_LINE) !== false) $nyShown = true; }
     $chk = check_lines($raw);   // every price comes from prices.json (security audit 11 Dec 2026: the browser total was trusted before)
     if (!$chk) fail(409, 'Some prices changed since this page (or your cart) was loaded. Please refresh the page and send the order again. If it still fails, remove the item from your cart and add it again.');
     [$lines, $okSvcs, $okPkgs] = $chk;
@@ -1593,14 +1593,14 @@ if (($_GET['a'] ?? '') === 'submit') {
       $sub = 0.0; foreach ($lines as $i => $l) if ($i !== $ti) $sub += $l[1];
       $tax = round($sub * TAX_RATE, 2); $lines[$ti][1] = $tax; $total = round($sub + $tax, 2);
     }
-    // Christmas code: the server always recomputes the discount (never trusts the browser's line)
+    // prize code: the server always recomputes the discount (never trusts the browser's line)
     $coupon = isset($fields['Coupon code']) && $fields['Coupon code'] !== '' ? coupon_lookup($fields['Coupon code']) : null;
-    $lines = array_values(array_filter($lines, function ($l) { return !preg_match('/^Christmas code/', $l[0]); }));
+    $lines = array_values(array_filter($lines, function ($l) { return !preg_match('/^(Christmas|Prize) code/', $l[0]); }));
     $fi = -1; foreach ($lines as $i => $l) if (preg_match('/^PayPal fee \(13%\)/', $l[0])) $fi = $i;
     if ($fi >= 0 && $total > 0) {
       $sub = 0.0; foreach ($lines as $i => $l) if ($i !== $fi) $sub += $l[1];
       $disc = ($coupon && $coupon['valid'] && !$coupon['used'] && $coupon['percent'] > 0) ? round($sub * $coupon['percent'] / 100, 2) : 0.0;
-      if ($disc > 0) array_splice($lines, $fi, 0, [['Christmas code ' . $coupon['code'] . ' (' . $coupon['percent'] . '% off)', -$disc]]);
+      if ($disc > 0) array_splice($lines, $fi, 0, [['Prize code ' . $coupon['code'] . ' (' . $coupon['percent'] . '% off)', -$disc]]);
       $fi = -1; foreach ($lines as $i => $l) if (preg_match('/^PayPal fee \(13%\)/', $l[0])) $fi = $i;
       $tax = round(($sub - $disc) * TAX_RATE, 2); $lines[$fi][1] = $tax; $total = round($sub - $disc + $tax, 2);
       $due = $total > 0 ? ceil(round($total * $k * 100, 6)) / 100 : 0.0;
@@ -1608,7 +1608,7 @@ if (($_GET['a'] ?? '') === 'submit') {
     if ($coupon && $coupon['valid'] && !$coupon['used']) $fields['Coupon code'] = $coupon['code'] . ' · ' . $coupon['prize'] . ($coupon['percent'] ? ' (applied)' : ' (add by hand)');
     elseif ($coupon) $fields['Coupon code'] = $coupon['code'] . ($coupon['valid'] ? ' · already used, not applied' : ' · not found, not applied');
     $price = round($total - $tax, 2);
-    $pre = 0.0; foreach ($lines as $l) if (!preg_match('/^(PayPal fee|Christmas code)/', (string)$l[0])) $pre += (float)$l[1];
+    $pre = 0.0; foreach ($lines as $l) if (!preg_match('/^(PayPal fee|Christmas code|Prize code)/', (string)$l[0])) $pre += (float)$l[1];
     if ($plan === '3x installments' && $pre < 149.99) fail(400, '3 payments are available for orders above $150. Please choose full payment or 50/50.');   // same rule as the order form
     $due = $total > 0 ? ceil(round($total * $k * 100, 6)) / 100 : 0.0;
   }
@@ -1678,9 +1678,9 @@ if (($_GET['a'] ?? '') === 'submit') {
   }
   if (mt_rand(1, 20) === 1) cleanup_tmp();
   $skipped = count($skippedNames);
-  // New Year bonus (owner, 4 Dec 2026): free stream background with every VTuber order, 25 Dec 2026 – 31 Jan 2027 WIB; $0 line, never from the browser
+  // New Year bonus (owner, 4 Dec 2026; off since 31 Dec 2026): free stream background with every VTuber order between the NEWYEAR_* dates (WIB). The server writes the $0 line itself, only when the page showed the bonus
   $lines = array_values(array_filter($lines, function ($l) { return strpos((string)$l[0], NEWYEAR_LINE) !== 0; }));
-  if ($kind !== 'custom' && in_array('VTuber', array_map('trim', explode('+', $service)), true) && time() >= strtotime(NEWYEAR_FROM . ' 00:00:00 +0700') && time() <= strtotime(NEWYEAR_UNTIL . ' 23:59:59 +0700')) {
+  if ($nyShown && $kind !== 'custom' && in_array('VTuber', array_map('trim', explode('+', $service)), true) && time() >= strtotime(NEWYEAR_FROM . ' 00:00:00 +0700') && time() <= strtotime(NEWYEAR_UNTIL . ' 23:59:59 +0700')) {
     $fi = count($lines); foreach ($lines as $j => $l) if (preg_match('/^PayPal fee/', (string)$l[0])) { $fi = $j; break; }
     array_splice($lines, $fi, 0, [[NEWYEAR_LINE, 0.0]]);
   }
@@ -2118,7 +2118,7 @@ switch ($action) {
     }
     fail(404, 'file not found');
   }
-  case 'stats': {   // website visits (from stats-api.php) and Christmas spins, last 14 days
+  case 'stats': {   // website visits (from stats-api.php) and spin wheel prizes, last 14 days
     $sd = data_dir() . '/stats'; $tz = new DateTimeZone('Asia/Jakarta'); $days = []; $src = [];
     for ($i = 0; $i < 14; $i++) {
       $day = (new DateTime("-$i day", $tz))->format('Y-m-d');

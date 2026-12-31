@@ -828,7 +828,7 @@ def lang_page(l):
     out = re.sub(r'\n?\s*<p class="style-line">.*?</p>', '', out, count=1)   # the English signature line
     out = out.replace('>Frequently asked questions<', '>' + ('Preguntas frecuentes' if l == 'es' else 'Perguntas frequentes') + '<')
     out = out.replace('<html lang="en">', f'<html lang="{l}">', 1)
-    out = out.replace("</svg> Spin the Christmas wheel'", "</svg> " + ('Gira la ruleta de Navidad' if l == 'es' else 'Gire a roleta de Natal') + "'")
+    out = out.replace("</svg> Spin the New Year wheel'", "</svg> " + ('Gira la ruleta de Año Nuevo' if l == 'es' else 'Gire a roleta de Ano Novo') + "'")
     out = out.replace("</svg> New Year bonus: free stream background'", "</svg> " + ('Bono de Año Nuevo: fondo de stream gratis' if l == 'es' else 'Bônus de Ano Novo: fundo de stream grátis') + "'")
     out = out.replace('href="/?order=VTuber"', f'href="/?order=VTuber&amp;ref={l}"')
     out = out.replace('>Home</a>', '>' + ('Inicio' if l == 'es' else 'Início') + '</a>').replace('"name":"Home"', '"name":"' + ('Inicio' if l == 'es' else 'Início') + '"').replace('content="en_US"', f'content="{L["locale"]}"', 1)
@@ -1460,8 +1460,8 @@ def guide_vts():
 # Christmas page (only built while SEASON is on): order-by date, the spin wheel prizes, popular prices. Facts only from index.html / app.js.
 _SEA = re.search(r'const SEASON = \{ christmas: (true|false), until: "([\d-]+)", orderBy: "([\d-]+)"', SRC)
 XMAS_ON = bool(_SEA and _SEA.group(1) == 'true' and datetime.date.today().isoformat() < _SEA.group(2))
-# Christmas touches on the generated pages (body.xmas header line + "Spin the Christmas wheel" link), only while SEASON is on
-XMAS_JS = (r"""(function(){if(new Date()>=new Date('@@UNTIL@@T00:00:00+07:00'))return;document.body.classList.add('xmas');var e=document.querySelector('.phero .eyebrow');if(e){var a=document.createElement('a');a.href='/?spin=1';a.className='xmas-pill';a.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="vertical-align:-3px"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4" stroke="currentColor" stroke-width="1.2" opacity=".6"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg> Spin the Christmas wheel';e.insertAdjacentElement('afterend',a);}})();""".replace('@@UNTIL@@', _SEA.group(2)) + '\n') if XMAS_ON else ''
+# Season touches on the generated pages (body.xmas header line + the spin wheel link, New Year words since 31 Dec 2026), only while SEASON is on
+XMAS_JS = (r"""(function(){if(new Date()>=new Date('@@UNTIL@@T00:00:00+07:00'))return;document.body.classList.add('xmas');var e=document.querySelector('.phero .eyebrow');if(e){var a=document.createElement('a');a.href='/?spin=1';a.className='xmas-pill ny-pill';a.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="vertical-align:-3px"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4" stroke="currentColor" stroke-width="1.2" opacity=".6"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg> Spin the New Year wheel';e.insertAdjacentElement('afterend',a);}})();""".replace('@@UNTIL@@', _SEA.group(2)) + '\n') if XMAS_ON else ''
 # New Year theme on the generated pages (owner, 28 Dec 2026): while SEASON.newYear runs, body.ny (gold header line) and a pill to the VTuber order form
 _NYS = re.search(r'newYear: \{ from: "([\d-]+)", until: "([\d-]+)"', SRC)
 def ny_js(pill):

@@ -1,12 +1,13 @@
 <?php
 @ini_set('display_errors', '0'); @ini_set('log_errors', '1');   // never show PHP errors to visitors, also when the host has display_errors On (audit 23 Dec 2026)
-// Christmas spin wheel: the server draws the prize and the claim code, keeps a record and posts it to Discord,
-// so Keiko can check every code a visitor claims. Prize order must match GIFTS in index.html.
+// Spin wheel: the server draws the prize and the claim code, keeps a record and posts it to Discord,
+// so Keiko can check every code a visitor claims. Prize order must match GIFTS in assets/app.js.
+// New Year wheel since 31 Dec 2026 (codes NY27-…). A page that was opened before that still shows the Christmas wheel and only knows XMAS- codes.
 header('Content-Type: application/json');
 header('X-Content-Type-Options: nosniff');
 header('Cache-Control: no-store');
 
-const GIFTS = ['Free emotes', 'Free Christmas badges', 'Free source files', 'Free skeb (surprise-me art)', 'Free sketch', '10% off your next commission'];
+const GIFTS = ['Free emotes', 'Free New Year badges', 'Free source files', 'Free skeb (surprise-me art)', 'Free sketch', '10% off your next commission'];
 const WEIGHTS = [19, 19, 19, 5, 19, 19];   // skeb is rare: 5 in 100 spins (owner, Nov 2026); the others share the rest
 const SEASON_END = '2027-01-07';   // wheel closes on this day (SEASON.until in index.html); codes already won keep working after it (order-api.php coupon_lookup)
 
@@ -31,7 +32,9 @@ $r = random_int(1, array_sum(WEIGHTS)); $g = 0;
 foreach (WEIGHTS as $i => $w) { if ($r <= $w) { $g = $i; break; } $r -= $w; }
 $alpha = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; $c = '';
 for ($i = 0; $i < 5; $i++) $c .= $alpha[random_int(0, strlen($alpha) - 1)];
-$code = 'XMAS-' . $c;
+$ny = strpos((string)file_get_contents('php://input', false, null, 0, 200), 'NY27') !== false;   // sent by pages that show the New Year wheel
+$code = ($ny ? 'NY27-' : 'XMAS-') . $c;
+$prize = !$ny && $g === 1 ? 'Free Christmas badges' : GIFTS[$g];
 $visitor = substr(hash('sha256', 'keikoarts-spin|' . $ip), 0, 6);   // short visitor tag, not the IP itself
 
 // record on the server (outside the public folder when possible)
@@ -39,7 +42,7 @@ $dir = dirname(__DIR__, 2) . '/keikoarts-data';
 if (!is_dir($dir)) @mkdir($dir, 0700, true);   // same folder as order-api.php data_dir()
 if (!is_dir($dir) || !is_writable($dir)) $dir = __DIR__ . '/chat-data';
 if (is_dir($dir) && is_writable($dir)) {
-  @file_put_contents($dir . '/spins.csv', gmdate('c') . ",$code," . GIFTS[$g] . ",$visitor\n", FILE_APPEND | LOCK_EX);
+  @file_put_contents($dir . '/spins.csv', gmdate('c') . ",$code,$prize,$visitor\n", FILE_APPEND | LOCK_EX);
 }
 
 // Discord (same webhook as orders); a failure never blocks the visitor
@@ -55,7 +58,7 @@ if ($hook === '') {
 }
 if (function_exists('curl_init') && preg_match('#^https://(?:ptb\.|canary\.)?(?:discord|discordapp)\.com/api/webhooks/\d+/[\w-]+$#', $hook)) {
   $payload = ['username' => 'KeikoArts Spin Wheel', 'allowed_mentions' => ['parse' => []],
-    'embeds' => [['title' => '🎡 Spin wheel: ' . GIFTS[$g], 'description' => "Code **$code** · visitor `$visitor`",
+    'embeds' => [['title' => '🎡 Spin wheel: ' . $prize, 'description' => "Code **$code** · visitor `$visitor`",
       'color' => 0xF2628F, 'footer' => ['text' => 'keikoartist.com'], 'timestamp' => gmdate('c')]]];
   $ch = curl_init($hook);
   curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($payload),
