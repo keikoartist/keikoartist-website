@@ -124,6 +124,11 @@ jobs:
                   st=await pg.evaluate("({t:$('#tyTitle').textContent,w:$('#tyWarn').textContent,id:$('#tyRefId').textContent,pay:!$('#tyPay').hidden,sum:$('#tySummary').innerText})")
                   if not st['pay'] or not isinstance(last.get('pdf'),int): raise Exception('request summary wrong (PayPal button missing): '+str(st)+' pdf '+str(last.get('pdf')))
                   out.append(f"REQUEST OK {st['t']} {st['id']} {st['sum'].split(chr(10))[-1]} pdf {last.get('pdf')} [{st['w']}]")
+                  steps.append('packages'); await pg.locator('#tyModal [data-tyclose]').first.click()   # the package is chosen in the pop-up, then the form opens with it
+                  await pg.evaluate("openOrder('VTuber Packages')"); await pg.wait_for_selector('#sd.show',timeout=15000); await pg.click('label[for=sdp1]'); await pg.click('#sdOrder'); await pg.wait_for_selector('#orderModal.show',timeout=15000)
+                  st=await pg.evaluate("({sel:($('input[name=pkg]:checked')||{}).value,head:$('#shMeta').textContent,want:SERVICES['VTuber Packages'].packages[1][0]})")
+                  if st['sel']!='1' or not st['head'].startswith(st['want']): raise Exception('package not carried into the form: '+str(st))
+                  out.append('PACKAGE OK '+st['want'])
               except Exception as e:
                   et=''
                   try: et=await pg.evaluate("($('#err')||{}).textContent")
